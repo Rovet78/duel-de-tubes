@@ -87,15 +87,18 @@ fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:600;padding:0;mar
 .col li .cover{width:34px;height:34px;border-radius:6px;flex:none}.col li span:first-of-type{flex:1}
 .col li .w{font-weight:700}.col li .l{color:var(--mute)}.col li .l .cover{opacity:.35}.col li .n{padding-left:12px}
 
-/* bouton play : anneau = temps écoulé sur les 30 s */
+/* lecteur : pastille + onde qui se remplit pendant l'extrait, aux couleurs de la pochette */
 .art .cover{border-radius:inherit}
-.play{pointer-events:auto;position:absolute;right:8px;bottom:8px;width:64px;height:64px;padding:0;border-radius:50%;color:#18191b;background:radial-gradient(circle closest-side,#fff 84%,#0000 86%),conic-gradient(var(--go) calc(var(--p,0)*1turn),#ffffff80 0)!important;box-shadow:0 4px 14px #18191b80}
-.play svg{width:26px;height:26px;fill:currentColor}.play .tri{translate:2px 0}
-.play[data-on=playing]{background:radial-gradient(circle closest-side,#fff 80%,#0000 82%),conic-gradient(var(--go) calc(var(--p,0)*1turn),#ffffff80 0)!important}
-.play[data-on=loading]::after{content:"";width:28px;height:28px;border-radius:50%;border:3.5px solid #18191b2e;border-top-color:#18191b;animation:spin .7s linear infinite}
+.play{pointer-events:auto;position:relative;display:flex;gap:12px;width:100%;max-width:230px;min-height:56px;margin-top:8px;padding:4px 0;background:none!important;color:var(--t);justify-content:flex-start;border-radius:28px}
+.ic{flex:none;width:48px;height:48px;border-radius:50%;background:var(--t);color:var(--g);display:grid;place-items:center;transition:scale .2s cubic-bezier(.3,.9,.3,1)}
+.ic svg{width:21px;height:21px;fill:currentColor}.ic .tri{translate:1.5px 0}
+.play[data-on=playing] .ic{scale:.92}
+.wave{flex:1;height:32px;background:linear-gradient(90deg,var(--t) calc(var(--p,0)*100%),color-mix(in srgb,var(--t) 38%,transparent) 0);-webkit-mask:var(--w) center/100% 100% no-repeat;mask:var(--w) center/100% 100% no-repeat;transform:scaleY(.55);transition:transform .35s cubic-bezier(.3,.9,.3,1)}
+.play[data-on=playing] .wave{transform:none}
+.play[data-on=loading] .ic::after{content:"";width:20px;height:20px;border-radius:50%;border:2.5px solid color-mix(in srgb,var(--g) 35%,transparent);border-top-color:var(--g);animation:spin .7s linear infinite}
 @keyframes spin{to{rotate:1turn}}
-.champ .play{width:76px;height:76px;right:12px;bottom:12px}.champ .play svg{width:32px;height:32px}
-.yt{pointer-events:auto;display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:600;color:inherit;text-underline-offset:3px}
+.champ .play{margin:14px auto 0;max-width:260px}
+.yt{pointer-events:auto;display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:500;color:inherit;text-decoration-thickness:1px;text-underline-offset:3px}
 .fail a{color:inherit;font-weight:600}
 
 /* entre amis */
@@ -116,11 +119,11 @@ fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:600;padding:0;mar
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <main id="app"></main>
-<script src="data.js"></script>
-<script src="deezer.js"></script>
-<script src="covers.js"></script>
-<script src="engine.js"></script>
-<script src="room.js"></script>
-<script src="player.js"></script>
-<script src="app.js"></script>
+<script src="data.js?v=8339dd29"></script>
+<script src="deezer.js?v=bfcab134"></script>
+<script src="covers.js?v=4baf520d"></script>
+<script src="engine.js?v=0c68aee8"></script>
+<script src="room.js?v=49cff39b"></script>
+<script src="player.js?v=6e918f67"></script>
+<script src="app.js?v=21284469"></script>
 </body></html>
