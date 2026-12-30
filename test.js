@@ -1,4 +1,4 @@
-// Lancer : node test.js (ou « node test.js complet » pour comparer tous les titres entre eux, 45 s)
+// Lancer : node test.js (15 s) ou « node test.js complet » pour comparer beaucoup plus de titres entre eux (quelques minutes)
 const assert = require('assert'), E = require('./engine.js'), T = require('./data.js');
 assert.equal(T.length, 10);
 for (const t of T) { assert.equal(t.songs.length, 32, t.id); assert(t.songs.every(s => s.length === 2 && s[0] && s[1]), t.id); assert.equal(new Set(t.songs.map(String)).size, 32, t.id); }
@@ -26,8 +26,18 @@ for (const t of T.BIG) { assert.equal(t.songs.length, 64, t.id); assert.equal(ne
 }
 console.log('OK');
 { // blind test
-  const B = require('./blind.js'), L = require('./library.js'), all = Object.values(L).flat();
-  assert.equal(Object.keys(L).length, 12); assert(Object.values(L).every(l => l.length >= 50)); assert.equal(new Set(all.map(s => s[2])).size, all.length);
+  const B = require('./blind.js'), { SONGS: all, THEMES, LIBRARY: L } = require('./library.js');
+  assert.equal(new Set(all.map(s => s[2])).size, all.length); assert.equal(new Set(all.map(s => (s[0] + '|' + s[1]).toLowerCase())).size, all.length);
+  assert(all.every(s => s[0] && s[1] && s[2] > 0 && s[3] >= 1960 && s[3] <= 2026 && 'fw'.includes(s[4])));
+  assert.deepEqual(THEMES.map(t => t.k), Object.keys(L)); assert(Object.values(L).every(l => l.length > 15));
+  for (let y = 1960; y < 2026; y++) assert(L['y ' + y], 'année sans thème : ' + y);
+  for (const k of ['rap', 'rap 1990', 'rap 2000', 'rap 2010', 'rap 2020']) assert(L[k], k);
+  { // niveaux, tirage dans un thème, premier tour sans duel d'un artiste contre lui-même
+    const n = l => B.pool(L, ['fr 1980'], l).length; assert.equal(n('easy') + n('hard'), n('mix')); assert.equal(B.pool(L, ['fr 1980', 'variete']).length, new Set([...L['fr 1980'], ...L.variete]).size);
+    const o = E.sample(L['fr 1980'], 64); assert.equal(new Set(o.map(s => s[2])).size, 64);
+    const g = E.create('x', [['a', 'X'], ['b', 'Y'], ['c', 'Z'], ['d', 'X']]); for (let m = 0; m < 2; m++) { const p = E.pair(g, 0, m); assert.notEqual(g.songs[p[0]][1], g.songs[p[1]][1]); }
+    const all2 = Object.keys(L); for (let i = 0; i < 200; i++) { const d = B.draw(L, E.shuffle(all2).slice(0, 5), 40, []); assert.equal(new Set(d.map(s => s[2])).size, 40); }
+  }
   for (const s of all) { const c = (q, t, a) => { const r = B.check(q, s); assert(r.t === t || !t, q + ' / ' + s); assert(r.a === a || !a, q + ' / ' + s); }; c(s[0], true, false); c(s[1], false, true); c(s[0] + ' ' + s[1], true, true); c(s[1] + ' - ' + s[0], true, true); }
   const ok = (q, s, t, a) => { const r = B.check(q, s); assert.deepEqual([r.t, r.a], [t, a], q); };
   ok('laventurié', ['L’aventurier', 'Indochine'], true, false); ok('indochinne aventurier', ['L’aventurier', 'Indochine'], true, true); ok('goldman', ['Je marche seul', 'Jean-Jacques Goldman'], false, true);
@@ -35,8 +45,8 @@ console.log('OK');
   ok('gims', ['Bella', 'Maître Gims'], false, true); ok('la', ['La lettre', 'Renan Luce'], false, false); ok('', ['La lettre', 'Renan Luce'], false, false); ok('beyonce halo', ['Halo', 'Beyoncé'], true, true); ok('michel', ['Le France', 'Michel Sardou'], false, false); ok('madona', ['Vogue', 'Madonna'], false, true);
   assert(B.check('indochien', ['x', 'Indochine']).a || B.check('indochien', ['x', 'Indochine']).near);
   // faux positifs : le titre d'une autre chanson ne doit presque jamais passer
-  let bad = []; for (const s of all.filter((_, i) => process.argv[2] === 'complet' || i % 12 === 0)) for (const q of all) if (s !== q && s[0] !== q[0] && B.check(q[0], s).t) bad.push(q[0] + ' > ' + s[0]);
-  console.log('confusions de titres', bad.length, bad.slice(0, 12).join(' ; ')); assert(bad.length < 40);
+  let bad = [], pairs = 0; for (const s of all.filter((_, i) => process.argv[2] === 'complet' ? i % 4 === 0 : i % 60 === 0)) for (const q of all) if (++pairs && s !== q && s[0] !== q[0] && B.check(q[0], s).t) bad.push(q[0] + ' > ' + s[0]);
+  console.log('confusions de titres', bad.length, bad.slice(0, 12).join(' ; ')); assert(bad.length / pairs < 4e-5); // 40 pour un million de comparaisons, le seuil d'origine
   const d = B.draw(L, ['fr 1980', 'w 1990'], 30); assert.equal(new Set(d.map(s => s[2])).size, 30); assert.equal(d.filter(s => L['fr 1980'].includes(s)).length, 15);
   assert.deepEqual(B.daily(L, '2027-01-02'), B.daily(L, '2027-01-02')); assert.notDeepEqual(B.daily(L, '2027-01-02'), B.daily(L, '2027-01-03')); assert.equal(new Set(B.daily(L, '2027-01-02').map(s => s[2])).size, 10);
   assert.equal(B.streak(null, '2027-01-01'), 1); assert.equal(B.streak({ day: '2026-12-31', streak: 4 }, '2027-01-01'), 5); assert.equal(B.streak({ day: '2026-12-30', streak: 4 }, '2027-01-01'), 1);

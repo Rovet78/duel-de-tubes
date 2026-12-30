@@ -38,8 +38,12 @@ const Player = (() => {
     if (!/^https:\/\/[\w.-]+\.dzcdn\.net\//.test(r?.preview || '')) throw { code: 'nopreview' };
     return r.preview;
   };
+  // Adresses gardées quatre minutes, et demandées d'avance : l'extrait part tout de suite.
+  const kept = new Map(), keep = (key, make) => { const e = kept.get(key); if (e && Date.now() - e.at < 24e4) return e.p; const p = make(); kept.set(key, { at: Date.now(), p }); p.catch(() => kept.delete(key)); if (kept.size > 60) kept.delete(kept.keys().next().value); return p; };
+  const songClip = s => keep(s.slice(0, 2).join('|'), () => preview(s)), warm = s => { if (!window.claude) songClip(s).catch(() => {}); };
   // Extrait d'un titre connu par son identifiant (blind test).
-  const clip = async id => { const r = await ask('track/' + id); if (!/^https:\/\/[\w.-]+\.dzcdn\.net\//.test(r?.preview || '')) throw { code: 'nopreview' }; return r.preview; };
+  const clip = id => keep(id, () => byId(id));
+  const byId = async id => { const r = await ask('track/' + id); if (!/^https:\/\/[\w.-]+\.dzcdn\.net\//.test(r?.preview || '')) throw { code: 'nopreview' }; return r.preview; };
   const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   audio.onended = () => { if (state.status === 'playing') set({ key: null, status: 'idle' }); };
   const stop = async () => { const was = state.status; turn++; set({ key: null, status: 'idle' }); audio.pause(); if (was === 'playing' && window.claude) try { await call('pause_playback', {}); } catch {} };
@@ -50,8 +54,9 @@ const Player = (() => {
     try {
       if (!window.claude) {
         audio.pause(); audio.src = SILENCE; audio.play().catch(() => {}); // iPhone : le son doit démarrer pendant l'appui
-        const src = await preview(song); if (me !== turn) return;
-        audio.src = src; await audio.play();
+        const src = await songClip(song); if (me !== turn) return;
+        audio.src = src;
+        try { await audio.play(); } catch (e) { if (me !== turn || e?.name === 'NotAllowedError') throw e; kept.delete(song.slice(0, 2).join('|')); audio.src = await songClip(song); if (me !== turn) return; await audio.play(); } // adresse périmée : on en redemande une
         return me === turn ? set({ key, status: 'playing' }) : undefined;
       }
       const r = await call('query_catalog', { language: 'fr-FR', limit: 5, queries: [{ query: song[0].replace(/\(.*?\)/g, '').trim(), ...(song[1] ? { creator: song[1].split(/,| et | & /)[0] } : {}), entity_types: ['MUSIC'] }] });
@@ -67,5 +72,5 @@ const Player = (() => {
       set({ key, status: 'failed', why, url });
     }
   };
-  return { toggle, stop, clip, links, match, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
+  return { toggle, stop, clip, warm, links, match, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
 })();

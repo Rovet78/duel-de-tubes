@@ -11,6 +11,12 @@ const Engine = (() => {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   };
+  // Tirage dans un thème trié par popularité : les plus connues sortent plus souvent, un artiste revient deux fois au plus.
+  const sample = (list, n, rnd = Math.random) => {
+    const l = list.map((s, i) => [Math.pow(rnd(), 1 / (1 + 2 * (1 - i / list.length))), s]).sort((a, b) => b[0] - a[0]).map(x => x[1]), seen = {}, out = [], rest = [];
+    for (const s of l) { const a = s[1].toLowerCase(); seen[a] = (seen[a] || 0) + 1; (seen[a] > 2 ? rest : out).push(s); }
+    return [...out, ...rest].slice(0, n);
+  };
   // songs: [title, artist][]. Missing places become byes for the first songs of the draw.
   const create = (name, songs, { random = false, votes = false } = {}, rnd) => {
     if (songs.length < 2) throw new Error('Il faut au moins 2 titres');
@@ -18,6 +24,9 @@ const Engine = (() => {
     const order = shuffle(songs.map((_, i) => i), rnd);
     const draw = random ? order : songs.map((_, i) => i);
     const slots = seedOrder(size).map(s => (s < draw.length ? draw[s] : null));
+    // Premier tour : on évite d'opposer deux chansons du même artiste quand un échange le permet.
+    const by = i => (songs[i]?.[1] || '').toLowerCase(), clash = (a, b) => a !== null && b !== null && a !== undefined && by(a) && by(a) === by(b), half = size / 2;
+    for (let m = 0; m < half; m++) if (clash(slots[m * 2], slots[m * 2 + 1])) for (let k = 1; k < half; k++) { const j = (m + k) % half, x = slots[m * 2 + 1], y = slots[j * 2 + 1]; if (y !== null && !clash(slots[m * 2], y) && !clash(slots[j * 2], x)) { slots[m * 2 + 1] = y; slots[j * 2 + 1] = x; break; } }
     const wins = [];
     for (let n = size / 2; n >= 1; n /= 2) wins.push(Array(n).fill(null));
     const g = { name, songs, random, votes, slots, wins, scores: {}, log: [], tally: [0, 0] };
@@ -64,6 +73,6 @@ const Engine = (() => {
       return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l, ''];
     }).filter(s => { const k = s.join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
   };
-  return { seedOrder, shuffle, create, pair, next, choose, undo, jokers, jokersLeft, stats, champion, roundName, parse };
+  return { seedOrder, shuffle, sample, create, pair, next, choose, undo, jokers, jokersLeft, stats, champion, roundName, parse };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

@@ -29,6 +29,12 @@ const Fx = (() => {
   const from = (el, r, ms = 620) => { if (!el || !r || calm()) return; const n = el.getBoundingClientRect(); if (!n.width || !r.width) return; el.animate([{ transformOrigin: '0 0', transform: `translate(${r.left - n.left}px,${r.top - n.top}px) scale(${r.width / n.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: ms, easing: IO }); };
   // Liste dont l'ordre change : chaque ligne rejoint sa nouvelle place.
   const reorder = (sel, change) => { const at = {}, list = () => document.querySelectorAll(sel); list().forEach(e => { at[e.dataset.p] = e.getBoundingClientRect().top; }); change(); if (calm()) return; list().forEach(e => { const d = at[e.dataset.p] - e.getBoundingClientRect().top; if (d) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 480, easing: IO }); }); };
+  // Des points s'envolent d'un endroit vers un score, qui réagit à l'arrivée.
+  const send = (a, b, text) => {
+    if (!a || !b || calm()) return; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(), e = document.createElement('b'); e.className = 'pts'; e.textContent = text; box.append(e);
+    const x0 = p.left + Math.min(p.width, 60) / 2, y0 = p.top + Math.min(p.height, 44) / 2, x1 = q.right - 14, y1 = q.top + q.height / 2, at = (x, y, s) => `translate(${x}px,${y}px) translate(-50%,-50%) scale(${s})`;
+    e.animate([{ transform: at(x0, y0, .9), opacity: 0 }, { transform: at(x0, y0 - 18, 1.15), opacity: 1, offset: .3, easing: IO }, { transform: at(x1, y1, .6), opacity: 1 }], { duration: 760, delay: 180, fill: 'both' }).finished.catch(() => {}).then(() => { e.remove(); if (b.isConnected) b.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 300, easing: OUT }); });
+  };
   // Nombres qui montent jusqu'à leur valeur.
   const rise = root => { if (calm()) return; root.querySelectorAll('[data-up]').forEach(e => { const n = +e.dataset.up, t0 = performance.now() + 250; const step = t => { if (!e.isConnected) return; const p = Math.min(1, Math.max(0, (t - t0) / 1000)); e.textContent = Math.round(n * (1 - (1 - p) ** 4)); if (p < 1) requestAnimationFrame(step); }; e.textContent = 0; requestAnimationFrame(step); setTimeout(() => { e.textContent = n; }, 1500); }); };
   // La couleur du gagnant envahit la zone depuis le point touché.
@@ -75,7 +81,7 @@ const Fx = (() => {
   // [fréquence, départ, durée, forme, volume]
   const SOUND = {
     good: [[660, 0, .12, 'triangle', .22], [990, .09, .22, 'triangle', .22]], bad: [[196, 0, .14, 'triangle', .2], [147, .1, .2, 'triangle', .2]], buzz: [[155, 0, .34, 'square', .13], [158, 0, .34, 'sawtooth', .1]],
-    tick: [[880, 0, .06, 'sine', .12]], hit: [[98, 0, .3, 'sine', .4], [523, .02, .16, 'triangle', .12]], win: [[523, 0, .16, 'triangle', .2], [659, .12, .16, 'triangle', .2], [784, .24, .16, 'triangle', .2], [1047, .36, .5, 'triangle', .24]]
+    tick: [[880, 0, .06, 'sine', .12]], notch: [[1900, 0, .018, 'triangle', .035]], hit: [[98, 0, .3, 'sine', .4], [523, .02, .16, 'triangle', .12]], win: [[523, 0, .16, 'triangle', .2], [659, .12, .16, 'triangle', .2], [784, .24, .16, 'triangle', .2], [1047, .36, .5, 'triangle', .24]]
   };
   const sfx = name => {
     if (!on || ctx?.state !== 'running') return; const t = ctx.currentTime;
@@ -132,5 +138,5 @@ const Fx = (() => {
     if (navigator.canShare?.({ files: [m.file] })) try { await navigator.share({ files: [m.file] }); return ''; } catch (e) { if (e?.name === 'AbortError') return ''; }
     const a = document.createElement('a'), u = URL.createObjectURL(m.file); a.href = u; a.download = m.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); return 'Image enregistrée';
   };
-  return { disc, from, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, get made() { return made; }, set sound(v) { on = v; } };
+  return { disc, from, send, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, get made() { return made; }, set sound(v) { on = v; } };
 })();
