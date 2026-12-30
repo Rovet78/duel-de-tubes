@@ -15,4 +15,13 @@ const g = E.create('x', T[0].songs); // best seed always wins => 1 vs 2 in the f
 while (E.next(g).r < 4) { const p = E.next(g).pair; E.choose(g, p[0] < p[1] ? 0 : 1); }
 assert.deepEqual([...E.next(g).pair].sort(), [0, 1]);
 assert.deepEqual(E.parse('1. A-ha - B\nX - Y - Z\n\nSeul\nseul\n99 Luftballons - Nena'), [['A-ha', 'B'], ['X - Y', 'Z'], ['Seul', ''], ['99 Luftballons', 'Nena']]);
+assert.equal(T.BIG.length, 7);
+for (const t of T.BIG) { assert.equal(t.songs.length, 64, t.id); assert.equal(new Set(t.songs.map(s => String(s).toLowerCase())).size, 64, t.id); }
+{ // compatibilité et votes doubles
+  const h = E.create('x', Array.from({ length: 4 }, (_, i) => ['t' + i, 'a'])); h.names = { a: 'A', b: 'B', c: 'C' }; h.ballots = {};
+  for (const [side, v] of [[0, { a: [0, 0], b: [0, 0], c: [1, 0] }], [1, { a: [1, 1], b: [0, 0] }], [0, { a: [0, 0], b: [0, 0], c: [1, 0] }]]) { const d = E.next(h); h.ballots[d.r + '-' + d.m] = v; E.choose(h, side); }
+  const st = E.stats(h);
+  assert.deepEqual(st.pairs, [[0, 1, 2, 3], [0, 2, 0, 2], [1, 2, 0, 2]]); assert.deepEqual(st.follow, [[3, 3], [2, 3], [0, 2]]); assert.equal(st.split.length, 3);
+  assert.equal(E.jokersLeft(h, 'a'), 0); assert.equal(E.jokersLeft(h, 'b'), 1); E.undo(h); E.undo(h); assert.equal(E.jokersLeft(h, 'a'), 1); assert.equal(E.stats(h).pairs[0][3], 1);
+}
 console.log('OK');

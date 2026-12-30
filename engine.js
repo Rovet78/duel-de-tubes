@@ -37,7 +37,22 @@ const Engine = (() => {
   };
   const undo = g => {
     const last = g.log.pop(); if (!last) return;
-    g.wins[last[0]][last[1]] = null; delete g.scores[last.join('-')]; g.tally = [0, 0];
+    g.wins[last[0]][last[1]] = null; delete g.scores[last.join('-')]; if (g.ballots) delete g.ballots[last.join('-')]; g.tally = [0, 0];
+  };
+  // Partie entre amis : g.ballots['tour-duel'] = { joueur: [côté, vote double] }, g.names = { joueur: prénom }.
+  const jokers = n => (n > 32 ? 3 : n > 16 ? 2 : 1);
+  const jokersLeft = (g, id) => jokers(g.songs.length) - Object.values(g.ballots || {}).filter(b => b[id]?.[1]).length;
+  const stats = g => {
+    const duels = Object.entries(g.ballots || {}).filter(([, b]) => Object.keys(b).length), ids = [...new Set(duels.flatMap(([, b]) => Object.keys(b)))];
+    const pairs = [], follow = ids.map(() => [0, 0]), split = [];
+    ids.forEach((a, i) => ids.slice(i + 1).forEach((b, j) => { let same = 0, all = 0; for (const [, v] of duels) if (v[a] && v[b]) { all++; same += v[a][0] === v[b][0]; } if (all) pairs.push([i, i + 1 + j, same, all]); }));
+    for (const [k, v] of duels) {
+      const [r, m] = k.split('-').map(Number), p = pair(g, r, m), side = p.indexOf(g.wins[r][m]), who = [[], []];
+      ids.forEach((id, i) => { if (v[id]) { who[v[id][0]].push(i); follow[i][1]++; follow[i][0] += v[id][0] === side; } });
+      if (who[0].length && who[1].length) split.push({ r, m, p, who, gap: Math.abs(who[0].length - who[1].length) / (who[0].length + who[1].length) });
+    }
+    pairs.sort((x, y) => y[2] / y[3] - x[2] / x[3] || y[3] - x[3]); split.sort((x, y) => x.gap - y.gap || y.r - x.r || x.m - y.m);
+    return { players: ids.map(id => [id, g.names?.[id] || 'Joueur']), pairs, follow, split: split.slice(0, 4).map(s => [s.p[0], s.p[1], s.who[0], s.who[1]]) };
   };
   const champion = g => g.wins[g.wins.length - 1][0];
   const roundName = (g, r) => { const n = g.wins[r].length; return n === 1 ? 'Finale' : n === 2 ? 'Demi-finales' : n === 4 ? 'Quarts de finale' : n + 'es de finale'; };
@@ -49,6 +64,6 @@ const Engine = (() => {
       return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l, ''];
     }).filter(s => { const k = s.join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
   };
-  return { seedOrder, shuffle, create, pair, next, choose, undo, champion, roundName, parse };
+  return { seedOrder, shuffle, create, pair, next, choose, undo, jokers, jokersLeft, stats, champion, roundName, parse };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

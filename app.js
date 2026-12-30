@@ -7,8 +7,10 @@ let S = { ...blank };
 try { S = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
 let busy = false, armed = null, note = '';
 let chosen = false; // liste déjà choisie, il ne manque que le prénom
-let live = null, tab = null, myVote = null, joinCode = '', closed = '', since = 0, reveal = null; // salon à distance
+let live = null, tab = null, myVote = null, dbl = false, due = 0, joinCode = '', closed = '', since = 0, reveal = null; // salon à distance
 let invited = false;
+const clearVote = () => { myVote = null; dbl = false; };
+const clock = () => { due = S.game?.remote && S.game.timer && Engine.next(S.game) ? Date.now() + S.game.timer * 1000 : 0; };
 const people = new Map(); // hôte : invités présents
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} window.claude?.hot?.snapshot?.(() => S); };
@@ -34,14 +36,15 @@ const go = view => { if (Player.state.key !== null) Player.stop(); S.view = view
 const shelf = (lists, act = 'open') => lists.map(l => `<button class="list" data-do="${act}" data-id="${esc(l.id)}"><span class="mos">${Array.from({ length: 8 }, (_, i) => Covers.svg(l.songs[i % l.songs.length]).replace('class="cover"', `class="cover${i > 3 ? ' x' : ''}"`)).join('')}</span><b>${esc(l.name)}</b><span class="mute">${l.songs.length} titres</span></button>`).join('');
 const zone = z => shelf(TOPS.filter(t => t.zone === z).reverse().map(t => ({ ...t, name: t.years })));
 const WALL = Engine.shuffle(TOPS.flatMap(t => t.songs.slice(0, 6))).slice(0, 24);
-const allLists = () => [...TOPS, ...S.custom];
+const allLists = () => [...BIG, ...TOPS, ...S.custom];
 
 const views = {
   home() {
     const g = S.game, d = g && Engine.next(g);
-    return `<div class="wrap"><header class="hero"><div><h1>Duel de tubes</h1><p>32 chansons s’affrontent deux par deux. Tu choisis, une seule gagne.</p></div><div class="wall">${WALL.map((x, i) => Covers.svg(x).replace('<svg', `<svg style="--i:${i}"`)).join('')}</div></header>
-    ${window.claude ? '' : `<div class="friends"><h2>Jouer entre amis</h2><p>Chacun écoute et vote sur son téléphone. La chanson qui a le plus de votes passe au tour suivant.</p><div class="btns"><button class="go" data-do="create">Créer une partie</button><button data-do="code">J’ai un code</button></div></div>`}
+    return `<div class="wrap"><header class="hero"><div><h1>Duel de tubes</h1><p>Les tubes s’affrontent deux par deux. Tu choisis, une seule gagne.</p></div><div class="wall">${WALL.map((x, i) => Covers.svg(x).replace('<svg', `<svg style="--i:${i}"`)).join('')}</div></header>
+    ${window.claude ? '' : `<div class="friends"><h2>Jouer entre amis</h2><p>Chacun écoute et vote sur son téléphone. À la fin, vous découvrez qui a les goûts les plus proches.</p><div class="btns"><button class="go" data-do="create">Créer une partie</button><button data-do="code">J’ai un code</button></div></div>`}
     ${d ? `<div class="resume"><div class="pair">${Covers.svg(song(d.pair[0]))}${Covers.svg(song(d.pair[1]))}</div><div><b>${esc(g.name)}</b><br>${Engine.roundName(g, d.r)}, duel ${d.m + 1} sur ${g.wins[d.r].length}</div><div class="btns"><button class="go" data-do="duel">Reprendre</button><button data-do="drop">${armed === 'drop' ? 'Confirmer l’abandon' : 'Abandonner'}</button></div></div>` : ''}
+    <section><h2>Grands tournois, 64 titres</h2><div class="shelf">${shelf(BIG)}</div></section>
     <section><h2>Tubes en France</h2><div class="shelf">${zone('fr')}</div></section>
     <section><h2>Tubes dans le monde</h2><div class="shelf">${zone('world')}</div></section>
     ${S.custom.length ? `<section><h2>Mes listes</h2><div class="shelf">${shelf(S.custom)}</div></section>` : ''}
@@ -65,7 +68,7 @@ const views = {
   },
   create: () => `<div class="wrap${chosen ? ' lobby' : ''}"><div class="top"><button data-do="home">Accueil</button><h2>Créer une partie</h2></div>
     <form id="create" class="lobby"><div><label for="hname">Ton prénom</label><input type="text" id="hname" maxlength="20" autocomplete="given-name" placeholder="Pour que tes amis te reconnaissent" value="${esc(S.me.name)}"></div><p class="mute err" id="herr" role="alert"></p>${chosen ? '<button class="go">Continuer</button>' : ''}</form>
-    ${chosen ? '' : `<section><h2>Choisis les chansons</h2>${S.custom.length ? `<div class="shelf" style="margin-bottom:28px">${shelf(S.custom, 'invite')}</div>` : ''}<div class="shelf">${shelf([...TOPS].reverse().sort((a, b) => a.zone > b.zone ? 1 : a.zone < b.zone ? -1 : 0), 'invite')}</div></section>`}</div>`,
+    ${chosen ? '' : `<section><h2>64 chansons</h2><p class="mute" style="margin-bottom:16px">Plus de duels, donc une compatibilité plus juste.</p><div class="shelf">${shelf(BIG, 'invite')}</div></section><section><h2>32 chansons</h2>${S.custom.length ? `<div class="shelf" style="margin-bottom:28px">${shelf(S.custom, 'invite')}</div>` : ''}<div class="shelf">${shelf([...TOPS].reverse().sort((a, b) => a.zone > b.zone ? 1 : a.zone < b.zone ? -1 : 0), 'invite')}</div></section>`}</div>`,
   join: () => `<div class="wrap lobby"><div class="top"><button data-do="home">Accueil</button><h2>${invited ? 'On t’invite à jouer' : 'Rejoindre une partie'}</h2></div>${invited ? '<p class="lead">Écris ton prénom et entre dans la partie. Pas besoin de compte.</p>' : ''}<form id="join"><div ${invited ? 'hidden' : ''}><label for="jcode">Code reçu</label><input type="text" class="code" id="jcode" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="6 caractères" value="${esc(joinCode)}"></div><div><label for="jname">Ton prénom</label><input type="text" id="jname" maxlength="20" autocomplete="given-name" value="${esc(S.me.name)}"></div><p class="mute err" id="jerr" role="alert">${esc(closed)}</p><button class="go">Entrer dans la partie</button></form></div>`,
   lobby() {
     const s = S.setup, n = s.songs.length, sizes = [8, 16, 32].filter(x => x < n), count = s.size && s.size < n ? s.size : n, alone = !people.size;
@@ -73,23 +76,25 @@ const views = {
     <div class="ticket" style="${Covers.ground(s.songs[0])}"><div class="strip">${s.songs.slice(0, 5).map(Covers.svg).join('')}</div><div class="tt"><h3>${esc(s.name)}</h3><p>${count} chansons, ${count - 1} duels</p></div>
       <div class="stub"><div class="qr" role="img" aria-label="QR code pour rejoindre la partie">${qr(inviteUrl())}</div><div><p>Scanne pour jouer, ou entre le code</p><div class="bigcode">${esc(S.room.code)}</div></div></div></div>
     <section><h2>Joueurs</h2><ul class="people" data-people>${peopleList()}</ul><p class="mute" data-state role="status">${stateText()}</p></section>
-    <fieldset><legend>Durée</legend><div class="seg">${[...sizes, 0].map(x => `<label><input type="radio" name="size" value="${x}" ${(x || n) === count ? 'checked' : ''}><span>${x || n} chansons</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>Nombre de chansons</legend><div class="seg">${[...sizes, 0].map(x => `<label><input type="radio" name="size" value="${x}" ${(x || n) === count ? 'checked' : ''}><span>${x || n}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>Temps pour voter</legend><div class="seg">${[[0, 'Libre'], [40, '40 s'], [20, '20 s']].map(([v, t]) => `<label><input type="radio" name="timer" value="${v}" ${v === (s.timer || 0) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
+    <p class="rule"><span class="x2">×2</span>${rule(count)}</p>
     <p class="mute">Garde cette page ouverte : ton téléphone mène la partie.</p>
     <div class="stick two"><button class="${alone ? 'go' : ''}" data-do="share">${note || 'Envoyer le lien'}</button>${alone ? '' : '<button class="go" data-do="begin">Commencer</button>'}</div></div>`;
   },
-  room: () => `<div class="wrap lobby"><div class="top"><button data-do="quit">Quitter</button><h2>${live ? 'Tu es dans la partie' : 'Un instant'}</h2></div>${live ? `<div class="ticket" style="${Covers.ground([live.list, ''])}"><div class="tt big"><p>${esc(live.people[0]?.name || 'L’hôte')} a choisi</p><h3>${esc(live.list)}</h3></div></div>` : ''}<p class="lead" data-state role="status">${stateText()}</p>${live ? `<section><h2>Joueurs</h2><ul class="people" data-people>${peopleList()}</ul></section>` : ''}</div>`,
+  room: () => `<div class="wrap lobby"><div class="top"><button data-do="quit">Quitter</button><h2>${live ? 'Tu es dans la partie' : 'Un instant'}</h2></div>${live ? `<div class="ticket" style="${Covers.ground([live.list, ''])}"><div class="tt big"><p>${esc(live.people[0]?.name || 'L’hôte')} a choisi</p><h3>${esc(live.list)}</h3></div></div>` : ''}<p class="lead" data-state role="status">${stateText()}</p>${live ? `<section><h2>Joueurs</h2><ul class="people" data-people>${peopleList()}</ul></section><p class="rule"><span class="x2">×2</span>${rule(live.count)}</p>` : ''}</div>`,
   duel() {
     const g = G(), far = guest() || hosting(), gr = Covers.grounds(...Engine.next(g).pair.map(song)), d = Engine.next(g), done = g.log.length, total = g.songs.length - 1;
     const side = k => { const x = song(d.pair[k]); return `<div class="side" data-side="${k}" style="${gr[k]}"><button class="pick" data-do="pick" data-k="${k}" aria-label="${g.votes || far ? 'Voter pour' : 'Choisir'} ${esc(x[0])}, ${esc(x[1])}"></button><div class="art">${Covers.svg(x)}</div><div class="info"><h3${x[0].length > 28 || /\S{12,}/.test(x[0]) ? ' class="long"' : ''}>${esc(x[0])}</h3><p>${esc(x[1])}${g.votes && !far ? ` <b>· ${g.tally[k]} vote${g.tally[k] > 1 ? 's' : ''}</b>` : ''}</p><p class="vote" data-vote="${k}"></p>${playBtn(x, d.pair[k])}${extra(x, d.pair[k])}</div></div>`; };
     const tie = g.tally[0] === g.tally[1];
-    return `<div id="duel"><div class="bar"><button data-do="${guest() ? 'quit' : 'home'}">${guest() ? 'Quitter' : 'Accueil'}</button><div><b>${Engine.roundName(g, d.r)}</b><span class="mute">${g.wins[d.r].length > 1 ? `Duel ${d.m + 1} sur ${g.wins[d.r].length}` : 'Dernier duel'}</span></div><button data-do="table">Tableau</button></div>
+    return `<div id="duel"><div class="bar"><button data-do="${guest() ? 'quit' : 'home'}">${guest() ? 'Quitter' : 'Accueil'}</button><div><b>${Engine.roundName(g, d.r)}</b><span class="mute">${g.wins[d.r].length > 1 ? `Duel ${d.m + 1} sur ${g.wins[d.r].length}` : 'Dernier duel'}<span data-clock></span></span></div><button data-do="table">Tableau</button></div>
     <div class="prog"><i style="width:${done / total * 100}%"></i></div>
     <div class="arena">${side(0)}${side(1)}</div>
-    <div class="tools${far ? ' far' : ''}">${far ? `<div class="state"><div class="faces" data-ballots>${ballots()}</div><p data-state role="status">${stateText()}</p></div>${guest() ? '' : `<button data-do="undo" ${done ? '' : 'disabled'}>Annuler</button><button data-do="endVote">Clore le vote</button>`}</div></div>` : `<button data-do="undo" ${done || g.tally[0] + g.tally[1] ? '' : 'disabled'}>Annuler</button><button data-do="luck">${g.votes && tie && g.tally[0] ? 'Départager au sort' : 'Au hasard'}</button>${g.votes ? `<button class="go" data-do="close" ${tie ? 'disabled' : ''}>Valider</button>` : ''}</div></div>`}`;
+    <div class="tools${far ? ' far' : ''}">${far ? `<div class="state"><div class="faces" data-ballots>${ballots()}</div><p data-state role="status">${stateText()}</p></div><div data-act>${action()}</div></div></div>` : `<button data-do="undo" ${done || g.tally[0] + g.tally[1] ? '' : 'disabled'}>Annuler</button><button data-do="luck">${g.votes && tie && g.tally[0] ? 'Départager au sort' : 'Au hasard'}</button>${g.votes ? `<button class="go" data-do="close" ${tie ? 'disabled' : ''}>Valider</button>` : ''}</div></div>`}`;
   },
   table() {
     const g = G();
-    return `<div class="wrap"><div class="top"><button data-do="${guest() ? 'untable' : Engine.next(g) ? 'duel' : 'champ'}">Retour</button><h2>Tableau</h2></div><div class="cols" tabindex="0" aria-label="Tableau du tournoi, défile sur le côté">${g.wins.map((ms, r) => `<div class="col"><h3>${Engine.roundName(g, r)}</h3><ol>${ms.map((w, m) => {
+    return `<div class="wrap"><div class="top"><button data-do="${guest() ? 'untable' : Engine.next(g) ? 'duel' : 'champ'}">Retour</button><h2>Tableau</h2></div>${hosting() && g.log.length && Engine.next(g) ? '<p style="margin-bottom:20px"><button data-do="undo">Annuler le dernier duel</button></p>' : ''}<div class="cols" tabindex="0" aria-label="Tableau du tournoi, défile sur le côté">${g.wins.map((ms, r) => `<div class="col"><h3>${Engine.roundName(g, r)}</h3><ol>${ms.map((w, m) => {
       const p = Engine.pair(g, r, m), sc = g.scores[r + '-' + m];
       return `<li>${p.map((x, k) => x === null ? `<div class="l n">${r ? 'À venir' : 'Passe directement'}</div>` : `<div class="${w === null ? '' : w === x ? 'w' : 'l'}">${Covers.svg(song(x))}<span>${esc(song(x)[0])}</span>${sc ? `<span>${sc[k]}</span>` : ''}</div>`).join('')}</li>`;
     }).join('')}</ol></div>`).join('')}</div></div>`;
@@ -98,10 +103,27 @@ const views = {
     const g = G(), w = Engine.champion(g), x = song(w);
     const path = g.wins.map((ms, r) => { const m = ms.indexOf(w), o = Engine.pair(g, r, m).find(v => v !== w); return [Engine.roundName(g, r), o === null ? null : song(o), g.scores[r + '-' + m]]; });
     return `<header class="champ" style="${Covers.ground(x)}"><div class="art">${Covers.svg(x)}</div><p><b>Champion, ${esc(g.name)}</b></p><h1>${esc(x[0])}</h1><p style="font-size:19px">${esc(x[1])}</p>${playBtn(x, w)}${extra(x, w)}<div class="btns">${guest() ? '' : '<button class="go" data-do="again">Rejouer</button>'}<button data-do="copy">${note || 'Copier le résultat'}</button></div></header>
-    <div class="wrap"><section><h2>Son parcours</h2><ul class="rows">${path.map(([r, o, sc]) => `<li>${o ? Covers.svg(o) : ''}<div><span class="mute">${r}</span><br>${o ? `bat <b>${esc(o[0])}</b>${o[1] ? ', ' + esc(o[1]) : ''}${sc ? ` (${Math.max(...sc)} à ${Math.min(...sc)})` : ''}` : 'Passe directement'}</div></li>`).join('')}</ul></section><div class="btns"><button data-do="table">Voir le tableau</button>${guest() ? '<button data-do="quit">Quitter la partie</button>' : '<button data-do="undo">Annuler le dernier choix</button><button data-do="home">Accueil</button>'}</div></div>`;
+    <div class="wrap">${g.remote ? compat(guest() ? g.stats : Engine.stats(g)) : ''}<section><h2>Son parcours</h2><ul class="rows">${path.map(([r, o, sc]) => `<li>${o ? Covers.svg(o) : ''}<div><span class="mute">${r}</span><br>${o ? `bat <b>${esc(o[0])}</b>${o[1] ? ', ' + esc(o[1]) : ''}${sc ? ` (${Math.max(...sc)} à ${Math.min(...sc)})` : ''}` : 'Passe directement'}</div></li>`).join('')}</ul></section><div class="btns"><button data-do="table">Voir le tableau</button>${guest() ? '<button data-do="quit">Quitter la partie</button>' : '<button data-do="undo">Annuler le dernier choix</button><button data-do="home">Accueil</button>'}</div></div>`;
   }
 };
 
+const rule = n => { const j = Engine.jokers(n); return `<span>Chacun a <b>${j} vote${j > 1 ? 's' : ''} double${j > 1 ? 's' : ''}</b> à garder pour sauver sa chanson. Personne ne le voit avant le résultat.</span>`; };
+const pct = p => Math.round(p[2] / p[3] * 100);
+const taste = v => (v >= 80 ? 'Presque la même oreille' : v >= 60 ? 'Des goûts très proches' : v >= 40 ? 'Une chanson sur deux' : 'Des goûts opposés');
+// Fin de partie entre amis : qui a voté comme qui.
+const compat = st => {
+  if (!st?.pairs.length) return '';
+  const { players, pairs, follow, split } = st, me = players.findIndex(p => p[0] === S.me.id), name = i => (i === me ? 'Toi' : esc(players[i][1])), av = i => face1(players[i][1], i), faces = l => `<span class="faces">${l.map(av).join('')}</span>`;
+  const top = pairs[0], low = pairs[pairs.length - 1], mine = pairs.filter(p => p[0] === me || p[1] === me), many = players.length > 2;
+  const names = p => (p[1] === me ? `${name(p[1])} et ${name(p[0])}` : `${name(p[0])} et ${name(p[1])}`), rate = i => follow[i][0] / follow[i][1];
+  const rank = players.map((_, i) => i).filter(i => follow[i][1] >= 3).sort((a, b) => rate(b) - rate(a)), lead = rank[0], reb = rank[rank.length - 1];
+  const award = (t, i, d) => `<li>${av(i)}<div><b>${t} : ${name(i)}</b><br><span class="mute">${d}</span></div></li>`;
+  const awards = many && rank.length > 2 && rate(lead) > rate(reb) ? award('Le plus suivi', lead, `Sa chanson a gagné ${follow[lead][0]} fois sur ${follow[lead][1]}`) + award('Le rebelle', reb, `Contre le résultat ${follow[reb][1] - follow[reb][0]} fois sur ${follow[reb][1]}`) : '';
+  return `<section><h2>${many ? 'Le duo le plus compatible' : 'Votre compatibilité'}</h2><div class="duo"><div class="faces">${av(top[0])}${av(top[1])}</div><div class="pct">${pct(top)} %</div><p><b>${names(top)}</b></p><p>${taste(pct(top))} : ${top[2]} vote${top[2] > 1 ? 's' : ''} en commun sur ${top[3]}</p></div></section>
+  ${many && mine.length ? `<section><h2>Avec toi</h2><ul class="match">${mine.map(p => { const o = p[0] === me ? p[1] : p[0]; return `<li>${av(o)}<div><b>${name(o)}</b><i style="--v:${pct(p)}%"></i></div><strong>${pct(p)} %</strong></li>`; }).join('')}</ul></section>` : ''}
+  ${awards || (many && low !== top) ? `<section><h2>Le palmarès</h2><ul class="rows">${awards}${many && pct(low) < pct(top) ? `<li>${faces([low[0], low[1]])}<div><b>Le duo le plus opposé : ${names(low)}</b><br><span class="mute">${low[2]} vote${low[2] > 1 ? 's' : ''} en commun sur ${low[3]}</span></div></li>` : ''}</ul></section>` : ''}
+  ${split.length ? `<section><h2>Les duels qui vous ont divisés</h2><ul class="split">${split.map(([a, b, x, y]) => `<li>${[[a, x], [b, y]].map(([s, w]) => `<div>${Covers.svg(song(s))}<span>${esc(song(s)[0])}</span>${faces(w.slice(0, 5))}</div>`).join('')}</li>`).join('')}</ul></section>` : ''}`;
+};
 const render = () => {
   if (['duel', 'table', 'champ'].includes(S.view) && !S.game) S.view = 'home';
   if (S.view === 'setup' && !S.setup) S.view = 'home';
@@ -122,7 +144,7 @@ const finish = (side, wait = 520) => {
   if (busy) return; busy = true;
   document.querySelectorAll('.side').forEach(e => e.classList.add(+e.dataset.side === side ? 'won' : 'lost'));
   setTimeout(() => {
-    busy = false; reveal = null; Engine.choose(S.game, side); S.game.turn = (S.game.turn || 0) + 1; myVote = null;
+    busy = false; reveal = null; Engine.choose(S.game, side); S.game.turn = (S.game.turn || 0) + 1; clearVote(); clock();
     if (!Engine.next(S.game)) {
       const x = song(Engine.champion(S.game));
       S.game.stamp = Date.now();
@@ -134,7 +156,8 @@ const finish = (side, wait = 520) => {
 
 // ---- Salon à distance ----
 const turnKey = g => g.uid + ':' + (g.turn || 0);
-const voters = () => (guest() ? live?.people || [] : [{ id: S.me.id, name: S.me.name || 'Hôte', voted: myVote !== null }, ...[...people].map(([id, p]) => ({ id, name: p.name, voted: S.game?.remote && p.key === turnKey(S.game) && p.v !== null }))]);
+const left = id => (S.game?.remote ? Engine.jokersLeft(S.game, id) : 0);
+const voters = () => (guest() ? live?.people || [] : [{ id: S.me.id, name: S.me.name || 'Hôte', voted: myVote !== null, left: left(S.me.id) }, ...[...people].map(([id, p]) => ({ id, name: p.name, voted: S.game?.remote && p.key === turnKey(S.game) && p.v !== null, left: left(id) }))]);
 const TINT = ['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff9a78', '#bfe3d0', '#f2ddc0', '#8fd6d2'];
 const face1 = (name, i) => `<span class="av" style="--a:${TINT[i % TINT.length]}" aria-hidden="true">${esc(([...name.trim()][0] || '?').toUpperCase())}</span>`;
 const seat = name => Math.max(0, voters().findIndex(p => p.name === name));
@@ -148,21 +171,34 @@ const stateText = () => {
   if (guest() && !live.game) return `Attends que ${live.people[0]?.name || 'l’hôte'} lance le tournoi.`;
   if (S.view === 'lobby') return people.size ? 'Tout le monde est là ? Appuie sur Commencer.' : 'Ils apparaîtront ici dès qu’ils entrent.';
   const rv = guest() ? live.reveal : reveal, all = voters(), n = all.filter(p => p.voted).length;
-  if (rv) return rv.tie ? 'Égalité, le sort a choisi.' : 'La gagnante passe au tour suivant.';
+  if (rv) {
+    const c = rv.names.map(l => l.length), who = rv.names[rv.side].filter((_, i) => rv.dbl[rv.side][i]);
+    if (!(c[0] + c[1])) return 'Aucun vote, le sort a choisi.';
+    if (rv.tie) return 'Égalité, le sort a choisi.';
+    if (who.length && c[rv.side] <= c[1 - rv.side]) return `Le vote double de ${who.join(' et ')} change tout !`;
+    return c[rv.side] > 1 && !c[1 - rv.side] ? 'Unanimité !' : 'La gagnante passe au tour suivant.';
+  }
   const mine = (guest() ? myVote?.v ?? null : myVote) !== null, wait = all.filter(p => !p.voted && p.id !== S.me.id).map(p => p.name);
-  if (!mine) return 'Touche ta chanson préférée.';
+  if (!mine) return dbl ? 'Ton prochain vote compte double.' : 'Touche ta chanson préférée.';
   return wait.length ? `On attend ${wait.length > 2 ? wait.length + ' joueurs' : wait.join(' et ')}.` : 'Tout le monde a voté.';
+};
+// Un seul bouton à la fois : vote double avant de voter, puis « Clore le vote » pour l'hôte s'il manque quelqu'un.
+const action = () => {
+  if (guest() ? live.reveal : reveal) return '';
+  const all = voters(), me = all.find(p => p.id === S.me.id), mine = (guest() ? myVote?.v ?? null : myVote) !== null;
+  if (mine) return !guest() && all.some(p => !p.voted) ? '<button data-do="endVote">Clore le vote</button>' : '';
+  return me?.left > 0 ? `<button class="dbl" data-do="joker" aria-pressed="${dbl}" aria-label="Vote double, il t’en reste ${me.left}"><span class="x2">×2</span>${dbl ? 'Activé' : `Reste ${me.left}`}</button>` : '';
 };
 const marks = () => {
   if (!guest() && !hosting()) return;
   const rv = guest() ? live?.reveal : reveal, mine = guest() ? (live?.game && myVote?.key === turnKey(live.game) ? myVote.v : null) : myVote;
   document.querySelectorAll('.side').forEach(e => { const k = +e.dataset.side; e.classList.toggle('mine', !rv && mine === k); e.classList.toggle('won', !!rv && rv.side === k); e.classList.toggle('lost', !!rv && rv.side !== k); });
-  document.querySelectorAll('[data-vote]').forEach(e => { const k = +e.dataset.vote; e.innerHTML = rv ? `<span class="faces">${rv.names[k].map(n => face1(n, seat(n))).join('')}</span>${rv.names[k].length ? esc(rv.names[k].join(', ')) : 'Aucun vote'}` : mine === k ? 'Ton choix' : ''; });
+  document.querySelectorAll('[data-vote]').forEach(e => { const k = +e.dataset.vote; e.innerHTML = rv ? `<span class="faces">${rv.names[k].map(n => face1(n, seat(n))).join('')}</span>${rv.names[k].length ? rv.names[k].map((n, i) => esc(n) + (rv.dbl[k][i] ? ' <b class="x2">×2</b>' : '')).join(', ') : 'Aucun vote'}` : mine === k ? (dbl ? 'Ton choix, compte double' : 'Ton choix') : ''; });
 };
-const patch = () => { document.querySelectorAll('[data-state]').forEach(e => { const t = stateText(); if (e.textContent !== t) e.textContent = t; }); document.querySelectorAll('[data-people]').forEach(e => { e.innerHTML = peopleList(); }); document.querySelectorAll('[data-ballots]').forEach(e => { e.innerHTML = ballots(); }); marks(); if (S.view === 'lobby' && !!document.querySelector('[data-do=begin]') !== people.size > 0) render(); };
-const pack = g => ({ name: g.name, songs: g.songs, slots: g.slots, wins: g.wins, scores: g.scores, done: g.log.length, uid: g.uid, turn: g.turn || 0 });
+const patch = () => { document.querySelectorAll('[data-state]').forEach(e => { const t = stateText(); if (e.textContent !== t) e.textContent = t; }); document.querySelectorAll('[data-people]').forEach(e => { e.innerHTML = peopleList(); }); document.querySelectorAll('[data-ballots]').forEach(e => { e.innerHTML = ballots(); }); document.querySelectorAll('[data-act]').forEach(e => { const h = action(); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }); marks(); if (S.view === 'lobby' && !!document.querySelector('[data-do=begin]') !== people.size > 0) render(); };
+const pack = g => ({ name: g.name, songs: g.songs, slots: g.slots, wins: g.wins, scores: g.scores, done: g.log.length, uid: g.uid, turn: g.turn || 0, stats: Engine.next(g) ? null : Engine.stats(g) });
 // Hôte : envoie l'état complet à chaque changement, puis régulièrement au cas où un message se perd.
-const tell = () => { if (S.room?.role === 'host') Room.send({ t: 'st', list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal }); };
+const tell = () => { if (S.room?.role === 'host') Room.send({ t: 'st', list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal, left: due ? Math.max(1, due - Date.now()) : 0, count: S.setup ? (S.setup.size && S.setup.size < S.setup.songs.length ? S.setup.size : S.setup.songs.length) : 0 }); };
 const hello = () => Room.send({ t: 'hi', name: S.me.name, vote: myVote });
 const text = (s, n) => String(s ?? '').slice(0, n);
 // Les données d'un autre téléphone sont vérifiées avant usage.
@@ -176,19 +212,23 @@ const unpack = m => {
     const scores = {}; for (const [k, v] of Object.entries(q.scores || {})) if (/^\d+-\d+$/.test(k)) scores[k] = [+v[0] || 0, +v[1] || 0];
     game = { name: text(q.name, 80), songs, slots: q.slots.map(v => int(v, n)), wins, scores, log: Array(int(q.done, 128) || 0).fill(0), tally: [0, 0], uid: text(q.uid, 40), turn: int(q.turn, 1e6) || 0, votes: true, remote: true };
     if (!Engine.next(game) && Engine.champion(game) === null) throw 0;
+    if (q.stats) {
+      const pl = q.stats.players.slice(0, 40).map(p => [text(p[0], 40), text(p[1], 20)]), c = pl.length, need = v => { if (int(v, 1e6) === null) throw 0; return v; }, at = v => { if (int(v, c) === null) throw 0; return v; }, rate = (x, y) => { if (!need(y) || need(x) > y) throw 0; return [x, y]; };
+      game.stats = { players: pl, pairs: q.stats.pairs.slice(0, 800).map(p => [at(p[0]), at(p[1]), ...rate(p[2], p[3])]), follow: pl.map((_, i) => rate(...q.stats.follow[i])), split: q.stats.split.slice(0, 4).map(s => { if (int(s[0], n) === null || int(s[1], n) === null) throw 0; return [s[0], s[1], s[2].slice(0, 40).map(at), s[3].slice(0, 40).map(at)]; }) };
+    }
     const d = Engine.next(game); if (d && d.pair.some(v => v === null)) throw 0;
   }
-  const rv = m.reveal && { side: m.reveal.side ? 1 : 0, tie: !!m.reveal.tie, names: [0, 1].map(k => m.reveal.names[k].slice(0, 40).map(s => text(s, 20))) };
-  return { host: text(m.id, 40), list: text(m.list, 80), game, reveal: rv || null, people: m.people.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), voted: !!p.voted })) };
+  const rv = m.reveal && { side: m.reveal.side ? 1 : 0, tie: !!m.reveal.tie, names: [0, 1].map(k => m.reveal.names[k].slice(0, 40).map(s => text(s, 20))), dbl: [0, 1].map(k => (m.reveal.dbl?.[k] || []).slice(0, 40).map(Boolean)) };
+  return { host: text(m.id, 40), list: text(m.list, 80), game, reveal: rv || null, people: m.people.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), voted: !!p.voted, left: int(p.left, 9) || 0 })), left: int(m.left, 120001) || 0, count: int(m.count, 129) || 32 };
 };
 const heard = m => {
   if (S.room?.role === 'host') {
     if (m.t === 'bye') { people.delete(m.id); patch(); tell(); return settle(); }
     if (m.t !== 'hi' || (!people.has(m.id) && people.size >= 30)) return;
     const old = people.get(m.id), v = m.vote && [0, 1].includes(m.vote.v) ? m.vote : null;
-    const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, missed: 0 };
+    const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, x: !!v?.x, missed: 0 };
     people.set(m.id, p);
-    if (!old || old.name !== p.name || old.key !== p.key || old.v !== p.v) { patch(); tell(); settle(); }
+    if (!old || old.name !== p.name || old.key !== p.key || old.v !== p.v || old.x !== p.x) { patch(); tell(); settle(); }
     return;
   }
   if (S.room?.role !== 'guest') return;
@@ -196,9 +236,9 @@ const heard = m => {
   if (m.t !== 'st' || (live && live.host !== m.id && live.quiet < 4)) return;
   let nx; try { nx = unpack(m); } catch { return; }
   const before = live && (live.game ? turnKey(live.game) : 'lobby'), now = nx.game ? turnKey(nx.game) : 'lobby';
-  live = { ...nx, quiet: 0 };
+  live = { ...nx, quiet: 0 }; due = nx.left ? Date.now() + nx.left : 0;
   if (before === now) return patch();
-  myVote = null; if (Player.state.key !== null) Player.stop();
+  clearVote(); if (Player.state.key !== null) Player.stop();
   if (nx.game && !Engine.next(nx.game)) tab = null;
   if (S.view === 'room') { render(); if (!tab) scrollTo(0, 0); }
 };
@@ -206,13 +246,16 @@ const heard = m => {
 const settle = force => {
   if (!hosting() || S.room.open || busy || S.view !== 'duel') return;
   const g = S.game, all = voters(); if (!force && !all.every(p => p.voted)) return;
-  const names = [[], []]; if (myVote !== null) names[myVote].push(all[0].name);
-  people.forEach(p => { if (p.key === turnKey(g) && p.v !== null) names[p.v].push(p.name); });
-  const a = names[0].length, b = names[1].length, side = a === b ? +(Math.random() < .5) : +(b > a);
-  g.tally = [a, b]; reveal = { side, tie: a === b, names }; finish(side, 2600); patch(); tell();
+  const names = [[], []], twice = [[], []], w = [0, 0], d = Engine.next(g), votes = {}; g.names ||= {}; g.ballots ||= {};
+  const cast = (id, name, v, x) => { x = x && left(id) > 0; names[v].push(name); twice[v].push(x); w[v] += x ? 2 : 1; votes[id] = [v, +x]; g.names[id] = name; };
+  if (myVote !== null) cast(S.me.id, all[0].name, myVote, dbl);
+  people.forEach((p, id) => { if (p.key === turnKey(g) && p.v !== null) cast(id, p.name, p.v, p.x); });
+  g.ballots[d.r + '-' + d.m] = votes; due = 0;
+  const [a, b] = w, side = a === b ? +(Math.random() < .5) : +(b > a);
+  g.tally = [a, b]; reveal = { side, tie: a === b, names, dbl: twice }; finish(side, 2600); patch(); tell();
 };
-const connect = () => { since = Date.now(); live = null; tab = null; myVote = null; reveal = null; people.clear(); Room.join(S.room.code, S.me.id, heard, () => { patch(); if (Room.online) S.room?.role === 'host' ? tell() : hello(); }); };
-const quit = (say = true) => { if (say) Room.send({ t: 'bye' }); setTimeout(((c) => () => { if (!S.room) Room.leave(); })(), 250); S.room = null; live = null; tab = null; myVote = null; history.replaceState(null, '', location.pathname); go(closed ? 'join' : 'home'); };
+const connect = () => { since = Date.now(); live = null; tab = null; clearVote(); reveal = null; people.clear(); clock(); Room.join(S.room.code, S.me.id, heard, () => { patch(); if (Room.online) S.room?.role === 'host' ? tell() : hello(); }); };
+const quit = (say = true) => { if (say) Room.send({ t: 'bye' }); setTimeout(((c) => () => { if (!S.room) Room.leave(); })(), 250); S.room = null; live = null; tab = null; clearVote(); history.replaceState(null, '', location.pathname); go(closed ? 'join' : 'home'); };
 const closeRoom = () => { if (S.room) { Room.send({ t: 'end' }); setTimeout(() => { if (!S.room) Room.leave(); }, 250); } S.room = null; people.clear(); if (S.game?.remote) S.game = null; };
 setInterval(() => {
   if (!S.room) return;
@@ -220,14 +263,19 @@ setInterval(() => {
   else { people.forEach((p, id) => { if (++p.missed > 5) people.delete(id); }); tell(); settle(); }
   patch();
 }, 3000);
+setInterval(() => {
+  const s = due ? Math.max(0, Math.ceil((due - Date.now()) / 1000)) : 0;
+  document.querySelectorAll('[data-clock]').forEach(e => { const t = due ? ` · ${s} s` : ''; if (e.textContent !== t) e.textContent = t; });
+  if (due && !s && hosting()) { if (Room.online) settle(true); else due = Date.now() + 5000; }
+}, 250);
 
 const start = s => {
   const n = s.size && s.size < s.songs.length ? s.size : s.songs.length;
   const far = +s.votes === 2;
   if (!far && S.room) closeRoom();
   S.game = Engine.create(s.name, s.songs.slice(0, n), { random: s.random, votes: +s.votes > 0 });
-  if (far) { Object.assign(S.game, { remote: true, uid: Room.uid(), turn: 0 }); S.room.open = false; myVote = null; reveal = null; }
-  go('duel'); tell();
+  if (far) { Object.assign(S.game, { remote: true, uid: Room.uid(), turn: 0, timer: s.timer || 0, ballots: {}, names: {} }); S.room.open = false; clearVote(); reveal = null; }
+  clock(); go('duel'); tell();
 };
 const arm = k => { if (armed === k) return true; armed = k; render(); return false; };
 
@@ -247,13 +295,14 @@ const acts = {
   invite: b => {
     if (!S.me.name) { document.getElementById('herr').textContent = 'Écris d’abord ton prénom.'; return document.getElementById('hname').focus(); }
     const l = allLists().find(x => x.id === b.dataset.id);
-    S.setup = { id: l.id, name: l.name, songs: l.songs.map(x => [...x]), custom: !l.zone, size: l.songs.length > 16 ? 16 : 0, random: false, votes: 2 }; acts.start();
+    S.setup = { id: l.id, name: l.name, songs: l.songs.map(x => [...x]), custom: !l.zone, size: 0, timer: S.setup?.timer || 0, random: false, votes: 2 }; acts.start();
   },
   begin: () => start(S.setup),
   closeRoom: () => { closeRoom(); go('home'); },
   quit: () => { closed = ''; quit(); },
   untable: () => { tab = null; render(); scrollTo(0, 0); },
   endVote: () => settle(true),
+  joker: () => { dbl = !dbl; patch(); },
   share: async () => {
     const url = inviteUrl();
     try { if (navigator.share) await navigator.share({ title: 'Duel de tubes', text: 'Viens départager les tubes avec moi. Ouvre le lien et écris ton prénom.', url }); else { await navigator.clipboard.writeText(url); note = 'Lien copié'; render(); } }
@@ -264,7 +313,7 @@ const acts = {
   forget: () => { if (arm('forget')) { S.custom = S.custom.filter(l => l.id !== S.setup.id); S.setup = null; go('home'); } },
   pick: b => {
     const k = +b.dataset.k;
-    if (guest()) { if (live.reveal) return; myVote = { key: turnKey(live.game), v: k }; patch(); return hello(); }
+    if (guest()) { if (live.reveal) return; myVote = { key: turnKey(live.game), v: k, x: dbl }; patch(); return hello(); }
     if (busy) return;
     if (hosting()) { myVote = k; patch(); tell(); return settle(); }
     if (!S.game.votes) return finish(k); S.game.tally[k]++; save(); render(); },
@@ -274,16 +323,16 @@ const acts = {
     if (busy) return; const g = S.game;
     if (g.tally[0] + g.tally[1]) { g.tally = [0, 0]; save(); return render(); }
     if (!Engine.next(g)) S.champs = S.champs.filter(c => c.id !== g.stamp);
-    Engine.undo(g); g.turn = (g.turn || 0) + 1; myVote = null; go('duel'); tell();
+    Engine.undo(g); g.turn = (g.turn || 0) + 1; clearVote(); clock(); go('duel'); tell();
   },
   copy: async () => {
-    const x = song(Engine.champion(G()));
-    try { await navigator.clipboard.writeText(`Mon champion « ${G().name} » : ${x[0]}${x[1] ? ' – ' + x[1] : ''}`); note = 'Copié'; } catch { note = 'Copie refusée'; }
+    const x = song(Engine.champion(G())), g = G(), st = g.remote && (guest() ? g.stats : Engine.stats(g)), p = st && st.pairs[0];
+    try { await navigator.clipboard.writeText(`Mon champion « ${G().name} » : ${x[0]}${x[1] ? ' – ' + x[1] : ''}${p ? `\n${st.players[p[0]][1]} et ${st.players[p[1]][1]} : ${pct(p)} % compatibles` : ''}`); note = 'Copié'; } catch { note = 'Copie refusée'; }
     render();
   }
 };
 app.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) acts[b.dataset.do](b); });
-app.addEventListener('change', e => { const n = e.target.name; if (!['size', 'random', 'votes'].includes(n)) return; S.setup[n] = n === 'random' ? e.target.value === '1' : +e.target.value; save(); const v = e.target.value; render(); app.querySelector(`[name=${n}][value="${v}"]`)?.focus(); });
+app.addEventListener('change', e => { const n = e.target.name; if (!['size', 'random', 'votes', 'timer'].includes(n)) return; S.setup[n] = n === 'random' ? e.target.value === '1' : +e.target.value; save(); const v = e.target.value; render(); app.querySelector(`[name=${n}][value="${v}"]`)?.focus(); });
 app.addEventListener('input', e => { if (e.target.id === 'hname') S.me.name = e.target.value.trim(); else if (e.target.id === 'lname') S.draft.name = e.target.value; else if (e.target.id === 'ltext') { S.draft.text = e.target.value; count(); } else return; save(); });
 app.addEventListener('submit', e => {
   e.preventDefault();

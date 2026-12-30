@@ -321,4 +321,20 @@ Roses (Imanbek Remix)|Saint Jhn
 Unholy|Sam Smith et Kim Petras
 Die for You|The Weeknd`}
 ].map(({raw,...t})=>({...t,name:(t.zone==='fr'?'France ':'Monde ')+t.years,songs:raw.split('\n').map(l=>l.split('|'))}));
-if (typeof module !== 'undefined') module.exports = TOPS;
+// Listes de 64 : assemblées à partir des tops 32 ci-dessus, en alternant les périodes pour garder l'ordre du classement.
+const BIG = (() => {
+  const by = z => TOPS.filter(t => t.zone === z).map(t => t.songs);
+  const mix = tops => { const seen = new Set(), out = []; for (let i = 0; i < 32; i++) for (const l of tops) { const k = l[i].join('|').toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(l[i]); } } return out.slice(0, 64); };
+  const fr = by('fr'), w = by('world'), any = TOPS.flatMap(t => t.songs).filter((s, i, a) => a.findIndex(x => x.join('|').toLowerCase() === s.join('|').toLowerCase()) === i);
+  const hasard = () => { const a = [...any]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, 64); };
+  return [
+    { id: 'b-mix', name: 'Le grand mélange', songs: hasard() },
+    { id: 'b-fr', name: 'France 2000 à 2024', songs: mix(fr) },
+    { id: 'b-w', name: 'Monde 2000 à 2025', songs: mix(w) },
+    { id: 'b-fr10', name: 'France 2010 à 2019', songs: mix(fr.slice(2, 4)) },
+    { id: 'b-w10', name: 'Monde 2010 à 2019', songs: mix(w.slice(2, 4)) },
+    { id: 'b-fr00', name: 'France 2000 à 2009', songs: mix(fr.slice(0, 2)) },
+    { id: 'b-w00', name: 'Monde 2000 à 2009', songs: mix(w.slice(0, 2)) }
+  ].map(l => ({ ...l, zone: 'big' }));
+})();
+if (typeof module !== 'undefined') module.exports = Object.assign(TOPS, { BIG });
