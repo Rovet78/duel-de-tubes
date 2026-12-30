@@ -40,7 +40,7 @@ const Covers = (() => {
   const id = s => { const k = key(s); if (!ids.has(k)) { let h = 7; for (const x of k) h = Math.imul(h, 31) + x.codePointAt(0) | 0; ids.set(k, 1000 + (h >>> 0) % 100000); } return ids.get(k); };
   // La vraie pochette se pose sur le dessin ; si elle manque, le dessin reste.
   // Sur un site normal elle vient de Deezer. Dans claude.ai, de pochettes.js, chargé après la page.
-  const image = m => { const u = window.claude ? window.POCHETTES?.[m] && 'data:image/jpeg;base64,' + POCHETTES[m] : `https://cdn-images.dzcdn.net/images/cover/${m}/500x500-000000-80-0-0.jpg`; return u ? `<image href="${u}" width="100" height="100"/>` : ''; };
+  const image = m => { const u = window.claude ? window.POCHETTES?.[m] && 'data:image/jpeg;base64,' + POCHETTES[m] : `https://cdn-images.dzcdn.net/images/cover/${m}/500x500-000000-80-0-0.jpg`; return u ? `<image href="${u}" x="-.6" y="-.6" width="101.2" height="101.2"/>` : ''; };
   const md5 = s => typeof DEEZER !== 'undefined' && DEEZER[key(s)]?.[1] || '';
   window.Covers_fill = () => document.querySelectorAll('svg.cover:not([data-m=""])').forEach(e => { if (!e.querySelector('image')) e.insertAdjacentHTML('beforeend', image(e.dataset.m)); });
   if (window.claude) { const t = document.createElement('script'); t.src = 'pochettes.js'; t.async = true; document.head.append(t); }
@@ -53,5 +53,6 @@ const Covers = (() => {
   const style = g => `--g:${g};--t:${lum(g) > .18 ? INK : '#fff'}`;
   const ground = s => style(cols(s)[0]);
   const grounds = (a, b) => { const [a1, a2] = cols(a), [b1, b2] = cols(b); const p = [[a1, b1], [a1, b2], [a2, b1]].find(x => far(...x) > 75) || [a1, b2]; return p.map(style); };
-  return { svg, md5, ground, grounds };
+  const gap = (a, b) => far(cols(a)[0], cols(b)[0]);
+  return { svg, md5, ground, grounds, gap };
 })();

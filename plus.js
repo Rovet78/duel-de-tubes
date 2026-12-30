@@ -22,6 +22,53 @@ const Fx = (() => {
   };
   const confetti = () => `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i * 53) % 900}ms;--c:${['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff4a1f', '#8fd6d2'][i % 6]};--s:${(i * 29) % 360}deg"></i>`).join('')}</div>`;
 
+  // ---- Mouvements ----
+  const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, OUT = 'cubic-bezier(.23,1,.32,1)', IO = 'cubic-bezier(.77,0,.175,1)';
+  const disc = (inner = '') => `<div class="disc"><i></i>${inner}</div>`;
+  // Fait glisser un élément depuis son ancienne place.
+  const from = (el, r, ms = 620) => { if (!el || !r || calm()) return; const n = el.getBoundingClientRect(); if (!n.width || !r.width) return; el.animate([{ transformOrigin: '0 0', transform: `translate(${r.left - n.left}px,${r.top - n.top}px) scale(${r.width / n.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: ms, easing: IO }); };
+  // Liste dont l'ordre change : chaque ligne rejoint sa nouvelle place.
+  const reorder = (sel, change) => { const at = {}, list = () => document.querySelectorAll(sel); list().forEach(e => { at[e.dataset.p] = e.getBoundingClientRect().top; }); change(); if (calm()) return; list().forEach(e => { const d = at[e.dataset.p] - e.getBoundingClientRect().top; if (d) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 480, easing: IO }); }); };
+  // Nombres qui montent jusqu'à leur valeur.
+  const rise = root => { if (calm()) return; root.querySelectorAll('[data-up]').forEach(e => { const n = +e.dataset.up, t0 = performance.now() + 250; const step = t => { if (!e.isConnected) return; const p = Math.min(1, Math.max(0, (t - t0) / 1000)); e.textContent = Math.round(n * (1 - (1 - p) ** 4)); if (p < 1) requestAnimationFrame(step); }; e.textContent = 0; requestAnimationFrame(step); setTimeout(() => { e.textContent = n; }, 1500); }); };
+  // La couleur du gagnant envahit la zone depuis le point touché.
+  const flood = (zone, ground, x, y, ms = 460) => { const f = document.createElement('i'); f.className = 'flood'; f.style.cssText = ground; zone.append(f); f.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(zone.clientWidth, zone.clientHeight)}px at ${x}px ${y}px)` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.2,1)' }); return f; };
+
+  // ---- Démonstration de l'accueil : un vrai duel ou un vrai blind test qui se joue tout seul ----
+  let show = 0;
+  const demo = (el, songs) => {
+    const me = ++show; if (!el) return; let k = 0, halt = calm(); const next = () => songs[k++ % songs.length], wait = ms => new Promise(r => setTimeout(r, ms)), alive = () => me === show && el.isConnected;
+    const idle = async ms => { await wait(ms); while (alive() && (halt || document.hidden || el.getBoundingClientRect().bottom < 0)) await wait(300); return alive(); };
+    const label = () => el.setAttribute('aria-label', halt ? 'Relancer l’animation' : 'Mettre l’animation en pause'); label(); el.onclick = () => { halt = !halt; el.classList.toggle('halt', halt); label(); };
+    if (el.dataset.demo === 'duel') {
+      const half = e => { const s = next(); e.style.cssText = Covers.ground(s); e.innerHTML = Covers.svg(s); e.song = s; };
+      const h = [0, 1].map(() => { const e = document.createElement('span'); e.className = 'hf'; el.append(e); half(e); return e; }); while (Covers.gap(h[0].song, h[1].song) < 60 && k < songs.length) half(h[1]);
+      (async () => {
+        while (await idle(1500)) {
+          const w = Math.random() < .5 ? 0 : 1, win = h[w], lose = h[1 - w], c = win.firstChild.getBoundingClientRect(), z = el.getBoundingClientRect();
+          win.classList.add('top'); const f = flood(el, win.style.cssText, c.left - z.left + c.width / 2, c.top - z.top + c.height / 2, 620);
+          win.firstChild.animate([{ transform: 'none' }, { transform: 'scale(1.12)', offset: .35 }, { transform: 'none' }], { duration: 620, easing: OUT }); lose.firstChild.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.9)', opacity: 0 }], { duration: 260, easing: OUT, fill: 'forwards' });
+          if (!await idle(900)) return; do half(lose); while (Covers.gap(lose.song, win.song) < 60 && k % songs.length);
+          lose.classList.add('top', 'in'); await lose.animate([{ transform: `translateX(${w ? -101 : 101}%)` }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.32,.72,0,1)' }).finished.catch(() => {});
+          f.remove(); h.forEach(e => e.classList.remove('top', 'in'));
+        }
+      })();
+    } else {
+      el.innerHTML = `<span class="spot">${disc()}</span><span class="say"><span><small>Titre</small><b></b></span><span><small>Artiste</small><b></b></span></span>`;
+      const [t, a] = el.querySelectorAll('.say>span'), spot = el.querySelector('.spot');
+      const type = async (box, text) => { const b = box.querySelector('b'); if (halt) b.textContent = text; else for (let i = 1; i <= text.length; i++) { if (!alive()) return; b.textContent = text.slice(0, i); await wait(42); } box.classList.add('ok'); };
+      (async () => {
+        for (;;) {
+          const s = next(); if (s[0].length > 18 || s[1].length > 18) continue; el.style.cssText = Covers.ground(s); [t, a].forEach(x => { x.classList.remove('ok'); x.querySelector('b').textContent = ''; }); spot.querySelector('svg')?.remove();
+          if (!halt && !await idle(1300)) return; await type(t, s[0]); if (!halt && !await idle(350)) return; await type(a, s[1]);
+          spot.insertAdjacentHTML('beforeend', Covers.svg(s)); if (!calm()) spot.lastChild.animate([{ transform: 'perspective(600px) rotateY(80deg) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: OUT });
+          if (!await idle(1900)) return;
+        }
+      })();
+    }
+  };
+  document.addEventListener('touchstart', () => {}, { passive: true }); // Safari n'affiche l'état « appuyé » des boutons que si la page écoute le toucher
+
   // ---- Bruitages fabriqués par le téléphone, aucun fichier ----
   let ctx = null, on = true;
   document.addEventListener('click', () => { if (!on) return; try { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch {} }, true);
@@ -85,5 +132,5 @@ const Fx = (() => {
     if (navigator.canShare?.({ files: [m.file] })) try { await navigator.share({ files: [m.file] }); return ''; } catch (e) { if (e?.name === 'AbortError') return ''; }
     const a = document.createElement('a'), u = URL.createObjectURL(m.file); a.href = u; a.download = m.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); return 'Image enregistrée';
   };
-  return { dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, get made() { return made; }, set sound(v) { on = v; } };
+  return { disc, from, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, get made() { return made; }, set sound(v) { on = v; } };
 })();
