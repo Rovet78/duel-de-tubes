@@ -1,0 +1,73 @@
+// Règles du blind test, sans affichage ni réseau. Testé par test.js.
+const Blind = (() => {
+  const words = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/\$/g, 's')
+    .replace(/[’'`´.]/g, '').replace(/&|\+/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(w => ({ number: 'no', numero: 'no', and: 'et', n: 'et', tupac: '2pac' }[w] || w)).filter(Boolean);
+  const tight = w => w.join('');
+  const bare = w => (w.length > 1 && /^(le|la|les|l|un|une|the|a|an)$/.test(w[0]) ? w.slice(1) : w);
+  // Distance d'édition avec inversion de deux lettres voisines.
+  const dist = (a, b) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 0; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      const c = +(a[i - 1] !== b[j - 1]); d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  };
+  const forms = s => { const w = words(s), l = [tight(w), tight(bare(w))]; return l.filter(Boolean); };
+  const titles = t => [...new Set([t, t.replace(/\(.*?\)/g, ''), ...[...t.matchAll(/\((.*?)\)/g)].map(m => m[1]).filter(x => x.length > 7), ...(t.includes(' / ') ? t.split(' / ') : [])].flatMap(forms))];
+  const artists = a => {
+    const one = a.split(/, | et | & /).flatMap(n => { const w = words(n), last = w[w.length - 1]; return [...forms(n), ...(w.length > 1 && w.length < 4 && last.length > 3 ? [last] : [])]; });
+    return [...new Set([...forms(a), ...one])];
+  };
+  // 2 : trouvé (petites fautes admises), 1 : presque, 0 : non.
+  const near = (guess, list) => {
+    let best = 0; const g = [...new Set([tight(guess), tight(bare(guess))])].filter(Boolean);
+    for (const x of list) for (const y of g) {
+      const n = Math.max(x.length, y.length), d = Math.abs(x.length - y.length) > n / 2 ? n : dist(x, y);
+      if (d <= Math.min(3, Math.floor(x.length / 5)) && (x.length > 4 || !d)) return 2;
+      if (n > 4 && d <= n * .34) best = 1;
+    }
+    return best;
+  };
+  // Une réponse peut contenir le titre, l'artiste, ou les deux dans n'importe quel ordre.
+  const check = (text, [t, a]) => {
+    const w = words(String(text).slice(0, 120)); if (!w.length) return { t: false, a: false, near: false };
+    const T = titles(t), A = artists(a), wt = near(w, T), wa = near(w, A);
+    let part = null, close = wt === 1 || wa === 1;
+    for (let i = 1; i < w.length; i++) {
+      const l = w.slice(0, i), r = w.slice(i), lt = near(l, T), ra = near(r, A), la = near(l, A), rt = near(r, T);
+      if ((lt === 2 && ra === 2) || (la === 2 && rt === 2)) return { t: true, a: true, near: false };
+      // Moitié juste : l'artiste compte toujours, le titre seulement si le reste ressemble à l'artiste (« California Love » n'est pas « California »).
+      const long = x => tight(x).length > 4;
+      if (lt === 2 && ra === 1 && long(l) || rt === 2 && la === 1 && long(r)) part = { t: true, a: !!part?.a, near: false };
+      if (la === 2 && long(l) || ra === 2 && long(r)) part = { t: !!part?.t, a: true, near: false };
+    }
+    if (wt === 2 || wa === 2) return { t: wt === 2, a: wa === 2, near: false };
+    return part || { t: false, a: false, near: close };
+  };
+  const shuffle = l => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Tirage : autant de chansons par thème que possible, sans deux fois le même artiste d'affilée, en évitant celles entendues récemment.
+  const draw = (lib, themes, n, heard = []) => {
+    const old = new Set(heard), piles = shuffle(themes).map(k => { const l = shuffle(lib[k]); return [...l.filter(s => !old.has(s[2])), ...l.filter(s => old.has(s[2]))]; }), out = [];
+    while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) { const i = Math.max(0, p.slice(0, 8).findIndex(s => !out.some(o => o[1] === s[1]))); out.push(p.splice(i, 1)[0]); }
+    const mix = shuffle(out);
+    for (let i = 1; i < mix.length; i++) if (mix[i][1] === mix[i - 1][1]) { const j = mix.findIndex((s, k) => k > i && s[1] !== mix[i][1]); if (j > 0) [mix[i], mix[j]] = [mix[j], mix[i]]; }
+    return mix;
+  };
+  const player = name => ({ name, score: 0, titles: 0, artists: 0, fast: 0, streak: 0, best: 0 });
+  // Fin d'une chanson en mode écrit. round = { joueur: { t, a, ms } }. Renvoie les gains.
+  const settle = (players, round, last) => {
+    const ids = Object.keys(players), full = ids.filter(i => round[i]?.t && round[i]?.a).sort((x, y) => round[x].ms - round[y].ms), res = {};
+    for (const i of ids) {
+      const p = players[i], r = round[i] || {}, all = !!(r.t && r.a), fast = ids.length > 1 && full[0] === i;
+      p.streak = all ? p.streak + 1 : 0; p.best = Math.max(p.best, p.streak); p.titles += +!!r.t; p.artists += +!!r.a; p.fast += +fast;
+      const fire = p.streak >= 3, gain = (+!!r.t + +!!r.a + +fast + +fire) * (last ? 2 : 1);
+      p.score += gain; res[i] = { t: !!r.t, a: !!r.a, fast, fire, gain };
+    }
+    return res;
+  };
+  // Classement avec ex æquo : 1, 1, 3…
+  const ranking = list => { const l = [...list].sort((a, b) => b.score - a.score); return l.map(p => ({ ...p, rank: 1 + l.filter(q => q.score > p.score).length })); };
+  return { check, draw, player, settle, ranking };
+})();
+if (typeof module !== 'undefined') module.exports = Blind;

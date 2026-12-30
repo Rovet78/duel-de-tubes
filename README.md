@@ -1,6 +1,7 @@
 # Duel de tubes
 
 Jeu de tournoi musical : 32 chansons s'affrontent deux par deux, une seule gagne.
+Mode blind test : 960 chansons des années 70 à aujourd'hui, France ou Monde, seul ou entre amis.
 
 - Jouer : https://rovet78.github.io/duel-de-tubes/
 - À plusieurs : partie à distance avec un code, votes chiffrés, relayés par les serveurs publics EMQX et HiveMQ.

@@ -1,4 +1,4 @@
-// Lancer : node test.js
+// Lancer : node test.js (ou « node test.js complet » pour comparer tous les titres entre eux, 45 s)
 const assert = require('assert'), E = require('./engine.js'), T = require('./data.js');
 assert.equal(T.length, 10);
 for (const t of T) { assert.equal(t.songs.length, 32, t.id); assert(t.songs.every(s => s.length === 2 && s[0] && s[1]), t.id); assert.equal(new Set(t.songs.map(String)).size, 32, t.id); }
@@ -25,3 +25,21 @@ for (const t of T.BIG) { assert.equal(t.songs.length, 64, t.id); assert.equal(ne
   assert.equal(E.jokersLeft(h, 'a'), 0); assert.equal(E.jokersLeft(h, 'b'), 1); E.undo(h); E.undo(h); assert.equal(E.jokersLeft(h, 'a'), 1); assert.equal(E.stats(h).pairs[0][3], 1);
 }
 console.log('OK');
+{ // blind test
+  const B = require('./blind.js'), L = require('./library.js'), all = Object.values(L).flat();
+  assert.equal(Object.keys(L).length, 12); assert(Object.values(L).every(l => l.length >= 50)); assert.equal(new Set(all.map(s => s[2])).size, all.length);
+  for (const s of all) { const c = (q, t, a) => { const r = B.check(q, s); assert(r.t === t || !t, q + ' / ' + s); assert(r.a === a || !a, q + ' / ' + s); }; c(s[0], true, false); c(s[1], false, true); c(s[0] + ' ' + s[1], true, true); c(s[1] + ' - ' + s[0], true, true); }
+  const ok = (q, s, t, a) => { const r = B.check(q, s); assert.deepEqual([r.t, r.a], [t, a], q); };
+  ok('laventurié', ['L’aventurier', 'Indochine'], true, false); ok('indochinne aventurier', ['L’aventurier', 'Indochine'], true, true); ok('goldman', ['Je marche seul', 'Jean-Jacques Goldman'], false, true);
+  ok('sweet dreams', ['Sweet Dreams (Are Made of This)', 'Eurythmics'], true, false); ok('mambo number 5', ['Mambo No. 5 (A Little Bit of…)', 'Lou Bega'], true, false); ok('police', ['Roxanne', 'The Police'], false, true);
+  ok('gims', ['Bella', 'Maître Gims'], false, true); ok('la', ['La lettre', 'Renan Luce'], false, false); ok('', ['La lettre', 'Renan Luce'], false, false); ok('beyonce halo', ['Halo', 'Beyoncé'], true, true); ok('michel', ['Le France', 'Michel Sardou'], false, false); ok('madona', ['Vogue', 'Madonna'], false, true);
+  assert(B.check('indochien', ['x', 'Indochine']).a || B.check('indochien', ['x', 'Indochine']).near);
+  // faux positifs : le titre d'une autre chanson ne doit presque jamais passer
+  let bad = []; for (const s of all.filter((_, i) => process.argv[2] === 'complet' || i % 12 === 0)) for (const q of all) if (s !== q && s[0] !== q[0] && B.check(q[0], s).t) bad.push(q[0] + ' > ' + s[0]);
+  console.log('confusions de titres', bad.length, bad.slice(0, 12).join(' ; ')); assert(bad.length < 40);
+  const d = B.draw(L, ['fr 1980', 'w 1990'], 30); assert.equal(new Set(d.map(s => s[2])).size, 30); assert.equal(d.filter(s => L['fr 1980'].includes(s)).length, 15);
+  const P = { a: B.player('A'), b: B.player('B') }; let r;
+  for (let i = 0; i < 3; i++) r = B.settle(P, { a: { t: 1, a: 1, ms: 5 }, b: { t: 1, ms: 1 } }, i === 2);
+  assert.equal(r.a.gain, 8); assert.equal(P.a.score, 14); assert.equal(P.b.score, 4); assert.deepEqual(B.ranking([{ score: 1 }, { score: 3 }, { score: 3 }]).map(p => p.rank), [1, 1, 3]);
+}
+console.log('OK blind test');

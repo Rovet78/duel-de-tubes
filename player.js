@@ -38,6 +38,8 @@ const Player = (() => {
     if (!/^https:\/\/[\w.-]+\.dzcdn\.net\//.test(r?.preview || '')) throw { code: 'nopreview' };
     return r.preview;
   };
+  // Extrait d'un titre connu par son identifiant (blind test).
+  const clip = async id => { const r = await ask('track/' + id); if (!/^https:\/\/[\w.-]+\.dzcdn\.net\//.test(r?.preview || '')) throw { code: 'nopreview' }; return r.preview; };
   const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   audio.onended = () => { if (state.status === 'playing') set({ key: null, status: 'idle' }); };
   const stop = async () => { const was = state.status; turn++; set({ key: null, status: 'idle' }); audio.pause(); if (was === 'playing' && window.claude) try { await call('pause_playback', {}); } catch {} };
@@ -65,5 +67,5 @@ const Player = (() => {
       set({ key, status: 'failed', why, url });
     }
   };
-  return { toggle, stop, links, match, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
+  return { toggle, stop, clip, links, match, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
 })();
