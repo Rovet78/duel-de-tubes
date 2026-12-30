@@ -38,6 +38,8 @@ console.log('OK');
   let bad = []; for (const s of all.filter((_, i) => process.argv[2] === 'complet' || i % 12 === 0)) for (const q of all) if (s !== q && s[0] !== q[0] && B.check(q[0], s).t) bad.push(q[0] + ' > ' + s[0]);
   console.log('confusions de titres', bad.length, bad.slice(0, 12).join(' ; ')); assert(bad.length < 40);
   const d = B.draw(L, ['fr 1980', 'w 1990'], 30); assert.equal(new Set(d.map(s => s[2])).size, 30); assert.equal(d.filter(s => L['fr 1980'].includes(s)).length, 15);
+  assert.deepEqual(B.daily(L, '2027-01-02'), B.daily(L, '2027-01-02')); assert.notDeepEqual(B.daily(L, '2027-01-02'), B.daily(L, '2027-01-03')); assert.equal(new Set(B.daily(L, '2027-01-02').map(s => s[2])).size, 10);
+  assert.equal(B.streak(null, '2027-01-01'), 1); assert.equal(B.streak({ day: '2026-12-31', streak: 4 }, '2027-01-01'), 5); assert.equal(B.streak({ day: '2026-12-30', streak: 4 }, '2027-01-01'), 1);
   const P = { a: B.player('A'), b: B.player('B') }; let r;
   for (let i = 0; i < 3; i++) r = B.settle(P, { a: { t: 1, a: 1, ms: 5 }, b: { t: 1, ms: 1 } }, i === 2);
   assert.equal(r.a.gain, 8); assert.equal(P.a.score, 14); assert.equal(P.b.score, 4); assert.deepEqual(B.ranking([{ score: 1 }, { score: 3 }, { score: 3 }]).map(p => p.rank), [1, 1, 3]);

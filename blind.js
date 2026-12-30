@@ -45,15 +45,20 @@ const Blind = (() => {
     if (wt === 2 || wa === 2) return { t: wt === 2, a: wa === 2, near: false };
     return part || { t: false, a: false, near: close };
   };
-  const shuffle = l => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const shuffle = (l, rnd = Math.random) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // Tirage : autant de chansons par thème que possible, sans deux fois le même artiste d'affilée, en évitant celles entendues récemment.
-  const draw = (lib, themes, n, heard = []) => {
-    const old = new Set(heard), piles = shuffle(themes).map(k => { const l = shuffle(lib[k]); return [...l.filter(s => !old.has(s[2])), ...l.filter(s => old.has(s[2]))]; }), out = [];
+  const draw = (lib, themes, n, heard = [], rnd) => {
+    const old = new Set(heard), piles = shuffle(themes, rnd).map(k => { const l = shuffle(lib[k], rnd); return [...l.filter(s => !old.has(s[2])), ...l.filter(s => old.has(s[2]))]; }), out = [];
     while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) { const i = Math.max(0, p.slice(0, 8).findIndex(s => !out.some(o => o[1] === s[1]))); out.push(p.splice(i, 1)[0]); }
-    const mix = shuffle(out);
+    const mix = shuffle(out, rnd);
     for (let i = 1; i < mix.length; i++) if (mix[i][1] === mix[i - 1][1]) { const j = mix.findIndex((s, k) => k > i && s[1] !== mix[i][1]); if (j > 0) [mix[i], mix[j]] = [mix[j], mix[i]]; }
     return mix;
   };
+  // Défi du jour : la date sert de graine, tout le monde a donc les mêmes chansons dans le même ordre.
+  const seeded = key => { let s = 7; for (const c of key) s = Math.imul(s, 31) + c.codePointAt(0) | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const daily = (lib, day, n = 10) => draw(lib, Object.keys(lib).sort(), n, [], seeded(day));
+  // Suite de jours joués : 'AAAA-MM-JJ' de la dernière partie et d'aujourd'hui.
+  const streak = (prev, day) => (prev && Math.round((Date.parse(day) - Date.parse(prev.day)) / 864e5) === 1 ? prev.streak + 1 : 1);
   const player = name => ({ name, score: 0, titles: 0, artists: 0, fast: 0, streak: 0, best: 0 });
   // Fin d'une chanson en mode écrit. round = { joueur: { t, a, ms } }. Renvoie les gains.
   const settle = (players, round, last) => {
@@ -68,6 +73,6 @@ const Blind = (() => {
   };
   // Classement avec ex æquo : 1, 1, 3…
   const ranking = list => { const l = [...list].sort((a, b) => b.score - a.score); return l.map(p => ({ ...p, rank: 1 + l.filter(q => q.score > p.score).length })); };
-  return { check, draw, player, settle, ranking };
+  return { check, draw, daily, streak, player, settle, ranking };
 })();
 if (typeof module !== 'undefined') module.exports = Blind;

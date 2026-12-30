@@ -1,0 +1,89 @@
+// Finitions communes aux deux modes : réactions, entrées de tour, confettis, bruitages, écran allumé, image à partager.
+const Fx = (() => {
+  const EMOJI = ['🔥', '😂', '😱', '👏', '👎'], TINT = ['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff9a78', '#bfe3d0', '#f2ddc0', '#8fd6d2'];
+  const box = document.createElement('div'); box.id = 'fx'; box.setAttribute('aria-hidden', 'true'); document.body.append(box);
+
+  // ---- Réactions ----
+  const dock = () => `<div class="react" role="group" aria-label="Réagir">${EMOJI.map((e, i) => `<button data-do="react" data-e="${i}" aria-label="Envoyer ${e}">${e}</button>`).join('')}</div>`;
+  const fly = (i, name) => {
+    if (!EMOJI[i] || box.querySelectorAll('.fly').length > 24) return;
+    const e = document.createElement('div'), n = document.createElement('span'); e.className = 'fly'; e.append(EMOJI[i], n); n.textContent = name;
+    e.style.cssText = `--x:${8 + Math.random() * 72}%;--s:${Math.round(Math.random() * 60 - 30)}px`; box.append(e); setTimeout(() => e.remove(), 2600);
+  };
+
+  // ---- Entrée de tour : deux moitiés aux couleurs des pochettes se rejoignent, puis s'ouvrent sur le duel ----
+  let off = 0;
+  const hide = () => { clearTimeout(off); box.querySelector('.splash')?.remove(); };
+  const splash = (title, sub, sides, big) => {
+    hide(); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    const e = document.createElement('div'); e.className = 'splash' + (big ? ' big' : '');
+    e.innerHTML = `${sides.map(([cover, ground]) => `<div class="half" style="${ground}">${cover}</div>`).join('')}<div class="band"><b></b><span></span></div>`;
+    e.querySelector('b').textContent = title; e.querySelector('.band span').textContent = sub; e.onclick = hide; box.append(e); off = setTimeout(hide, big ? 2300 : 1700);
+  };
+  const confetti = () => `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i * 53) % 900}ms;--c:${['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff4a1f', '#8fd6d2'][i % 6]};--s:${(i * 29) % 360}deg"></i>`).join('')}</div>`;
+
+  // ---- Bruitages fabriqués par le téléphone, aucun fichier ----
+  let ctx = null, on = true;
+  document.addEventListener('click', () => { if (!on) return; try { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch {} }, true);
+  // [fréquence, départ, durée, forme, volume]
+  const SOUND = {
+    good: [[660, 0, .12, 'triangle', .22], [990, .09, .22, 'triangle', .22]], bad: [[196, 0, .14, 'triangle', .2], [147, .1, .2, 'triangle', .2]], buzz: [[155, 0, .34, 'square', .13], [158, 0, .34, 'sawtooth', .1]],
+    tick: [[880, 0, .06, 'sine', .12]], hit: [[98, 0, .3, 'sine', .4], [523, .02, .16, 'triangle', .12]], win: [[523, 0, .16, 'triangle', .2], [659, .12, .16, 'triangle', .2], [784, .24, .16, 'triangle', .2], [1047, .36, .5, 'triangle', .24]]
+  };
+  const sfx = name => {
+    if (!on || ctx?.state !== 'running') return; const t = ctx.currentTime;
+    for (const [f, at, d, type, v] of SOUND[name]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + .008); g.gain.exponentialRampToValueAtTime(.0008, t + at + d); o.connect(g).connect(ctx.destination); o.start(t + at); o.stop(t + at + d + .02); }
+  };
+
+  // ---- L'écran reste allumé pendant une partie (sinon le téléphone de l'hôte se met en veille et coupe tout le monde) ----
+  let lock = null, want = false, asking = false;
+  const ask = async () => { if (!want || lock || asking || document.hidden || !navigator.wakeLock) return; asking = true; try { const l = await navigator.wakeLock.request('screen'); l.onrelease = () => { if (lock === l) lock = null; }; if (want) lock = l; else l.release(); } catch {} asking = false; };
+  const awake = v => { want = v; if (v) ask(); else { lock?.release().catch(() => {}); lock = null; } };
+  document.addEventListener('visibilitychange', ask); document.addEventListener('click', ask);
+
+  // ---- Image verticale à partager (1080 × 1920) ----
+  const W = 1080, H = 1920, HEAD = 'Anybody, Onest, sans-serif', BODY = 'Onest, system-ui, sans-serif';
+  const load = (src, cors) => new Promise(ok => { const i = new Image(), t = setTimeout(() => ok(null), 7000); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = () => { clearTimeout(t); ok(null); }; i.src = src; });
+  // Vraie pochette, sinon la pochette dessinée.
+  const cover = async (s, px, drawn) => { const m = !drawn && Covers.md5(s); return (m && await load(`https://cdn-images.dzcdn.net/images/cover/${m}/${px}x${px}-000000-80-0-0.jpg`, true)) || load('data:image/svg+xml,' + encodeURIComponent(Covers.svg(s).replace(/<image[^>]*>/, '').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" '))); };
+  // o : { bg, fg, top, art:[titre, artiste] ou covers:[…], title, sub, pct:{faces, value, text}, podium:[{name, score, i, rank}], grid:['2','1','0'], url }
+  const story = async o => {
+    await Promise.all([document.fonts.load('800 80px Anybody', 'Aé'), document.fonts.load('600 40px Onest', 'Aé'), document.fonts.load('500 40px Onest', 'Aé')]).catch(() => {});
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), mix = a => o.fg === '#fff' ? `rgba(255,255,255,${a})` : `rgba(24,25,27,${a})`;
+    const rr = (l, t, w, h, r) => { r = Math.min(r, w / 2, h / 2); x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); };
+    const say = (s, y, size, weight, font, col = o.fg, cx = W / 2) => { x.font = `${weight} ${size}px ${font}`; x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillText(s, cx, y); };
+    // Texte sur plusieurs lignes : réduit la taille jusqu'à tenir.
+    const fit = (s, y, max, lines, weight, font, wide = 920) => { for (let size = max; ; size -= 4) { x.font = `${weight} ${size}px ${font}`; const l = ['']; for (const w of s.split(' ')) { const n = (l[l.length - 1] + ' ' + w).trim(); if (l[l.length - 1] && x.measureText(n).width > wide) l.push(w); else l[l.length - 1] = n; } if (size <= 28 || (l.length <= lines && l.every(v => x.measureText(v).width <= wide))) { l.slice(0, lines).forEach((v, i) => say(v, y + size * .85 + i * size * 1.04, size, weight, font)); return y + Math.min(lines, l.length) * size * 1.04; } } };
+    const clip = (t, size, wide) => { x.font = `600 ${size}px ${BODY}`; if (x.measureText(t).width <= wide) return t; while (t && x.measureText(t + '…').width > wide) t = t.slice(0, -1); return t + '…'; };
+    const face = (name, i, cx, cy, r) => { x.beginPath(); x.arc(cx, cy, r + 7, 0, 7); x.fillStyle = o.bg; x.fill(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = TINT[i % TINT.length]; x.fill(); say(([...name.trim()][0] || '?').toUpperCase(), cy + r * .32, r * .9, 800, HEAD, '#18191b', cx); };
+    x.fillStyle = o.bg; x.fillRect(0, 0, W, H);
+    let y;
+    if (o.art) {
+      const im = await cover(o.art, 1000), s = o.pct ? 700 : 820, l = (W - s) / 2; say('Duel de tubes', 150, 50, 800, HEAD); y = 215;
+      x.save(); x.shadowColor = 'rgba(24,25,27,.45)'; x.shadowBlur = 70; x.shadowOffsetY = 30; rr(l, y, s, s, 48); x.fillStyle = o.bg; x.fill(); x.restore(); x.save(); rr(l, y, s, s, 48); x.clip(); if (im) x.drawImage(im, l, y, s, s); x.restore(); y += s + 70;
+    } else {
+      const im = await Promise.all(o.covers.map(s => cover(s, 500, o.drawn))), s = W / 5; im.forEach((v, i) => { if (v) x.drawImage(v, i % 5 * s, Math.floor(i / 5) * s, s + 1, s + 1); }); y = Math.ceil(im.length / 5) * s + 110; say('Blind test', y, 50, 800, HEAD); y += 70;
+    }
+    y = fit(o.top, y, 40, 1, 600, BODY) + 14; y = fit(o.title, y, o.big || 118, 3, 800, HEAD) + 18; if (o.sub) y = fit(o.sub, y, 46, 2, 500, BODY) + 20;
+    if (o.pct) {
+      y = Math.max(y + 20, 1330); x.fillStyle = mix(.12); rr(90, y, 900, 330, 56); x.fill(); const f = o.pct.faces; face(f[0][0], f[0][1], 235, y + 130, 76); face(f[1][0], f[1][1], 345, y + 130, 76);
+      say(o.pct.value + ' %', y + 180, 150, 800, HEAD, o.fg, 700); say(clip(o.pct.text, 40, 820), y + 285, 40, 600, BODY);
+    }
+    if (o.grid) { const n = o.grid.length > 10 ? 10 : 5, s = n > 5 ? 78 : 150, g = n > 5 ? 12 : 22, l = (W - n * s - (n - 1) * g) / 2; y += 50; o.grid.forEach((v, i) => { x.fillStyle = v === '2' ? '#ff4a1f' : v === '1' ? '#ffd36b' : mix(.18); rr(l + i % n * (s + g), y + Math.floor(i / n) * (s + g), s, s, s * .23); x.fill(); }); if (o.dare) say(o.dare, 1690, 76, 800, HEAD); }
+    if (o.podium) {
+      const b = 1720, w = 270, top = [[1, 0, 420], [0, 1, 300], [2, 2, 220]].filter(p => o.podium[p[0] === 1 ? 0 : p[0] === 0 ? 1 : 2]);
+      for (const [col, k, h0] of top) { const p = o.podium[k], h = p.rank === 1 ? 420 : p.rank === 2 ? 300 : 220, l = W / 2 - 1.5 * w - 15 + col * (w + 15); x.fillStyle = p.rank === 1 ? '#ff4a1f' : mix(.18); rr(l, b - h, w, h + 60, 36); x.fill(); x.fillStyle = o.bg; x.fillRect(l - 2, b, w + 4, 70); say(String(p.score), b - h + 105, 88, 800, HEAD, p.rank === 1 ? '#18191b' : o.fg, l + w / 2); say(clip(p.name, 38, w), b - h - 26, 38, 600, BODY, o.fg, l + w / 2); face(p.name, p.i, l + w / 2, b - h - 142, 66); }
+    }
+    say(o.url, 1840, 38, 600, BODY);
+    return new Promise((ok, no) => c.toBlob(v => (v ? ok(new File([v], 'duel-de-tubes.jpg', { type: 'image/jpeg' })) : no()), 'image/jpeg', .9));
+  };
+  // L'image est préparée dès l'écran de fin : l'iPhone refuse le partage si l'appui date de trop longtemps.
+  let made = { key: null, file: null };
+  const prepare = (key, make) => { if (made.key === key) return; const m = made = { key, file: null }; m.wait = story(make()).then(f => { m.file = f; }).catch(() => { m.bad = true; }); };
+  const share = async () => {
+    const m = made; if (!m.file) await m.wait; if (!m.file) return 'Image impossible';
+    if (navigator.canShare?.({ files: [m.file] })) try { await navigator.share({ files: [m.file] }); return ''; } catch (e) { if (e?.name === 'AbortError') return ''; }
+    const a = document.createElement('a'), u = URL.createObjectURL(m.file); a.href = u; a.download = m.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); return 'Image enregistrée';
+  };
+  return { dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, get made() { return made; }, set sound(v) { on = v; } };
+})();

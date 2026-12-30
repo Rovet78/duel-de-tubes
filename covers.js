@@ -53,5 +53,5 @@ const Covers = (() => {
   const style = g => `--g:${g};--t:${lum(g) > .18 ? INK : '#fff'}`;
   const ground = s => style(cols(s)[0]);
   const grounds = (a, b) => { const [a1, a2] = cols(a), [b1, b2] = cols(b); const p = [[a1, b1], [a1, b2], [a2, b1]].find(x => far(...x) > 75) || [a1, b2]; return p.map(style); };
-  return { svg, ground, grounds };
+  return { svg, md5, ground, grounds };
 })();

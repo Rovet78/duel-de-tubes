@@ -5,7 +5,7 @@ const BlindUI = ctx => {
   const themeName = k => { const [z, y] = k.split(' '); return `${ZONES[z]}, années ${+y < 2000 ? y.slice(2) : y}`; };
   const TOTAL = Object.values(LIBRARY).flat().length, BYID = new Map(Object.values(LIBRARY).flat().map(s => [s[2], s]));
   const READY = 3200, SHOW = 9000;
-  let due = 0, tries = [], cur = '', from = 0, buzz = null, near = '', loaded = false, failed = false, blocked = false, seq = 0, grace = 0, held = 0, copied = '';
+  let due = 0, tries = [], cur = '', from = 0, buzz = null, near = '', sung = '', late = false, loaded = false, failed = false, blocked = false, seq = 0, grace = 0, held = 0, copied = '';
   const now = () => performance.now(), TAB = Room.uid(); // TAB : cette ouverture de page, pour repérer un rechargement
   const host = () => !!S().bt && !guest();
   const set = () => ({ mode: 'write', n: 20, secs: 30, clue: true, sound: 'all', themes: [], locals: [], ...S().btSet });
@@ -19,7 +19,8 @@ const BlindUI = ctx => {
   const unlock = () => { if (unlocked || wants) return; snd.src = SILENCE; snd.play().then(() => { unlocked = true; }).catch(() => {}); };
   document.addEventListener('click', () => { if (['btset', 'join', 'room', 'bt'].includes(S().view)) unlock(); }, true);
   // Départ du chrono personnel : l'instant où l'on entend la musique, sauf si on arrive en retard (rechargement).
-  const begun = () => { const b = state(), gone = b?.phase === 'play' && due ? b.secs * 1000 - (due - now()) : 0; return now() - (gone > 3000 ? gone : 0); };
+  const begun = () => { const b = state(), gone = b?.phase === 'play' && due ? b.secs * 1000 - (due - now()) : 0; return now() - (late || gone > 3000 ? gone : 0); };
+  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
   const start = () => { const me = cur; snd.play().then(() => { if (me !== cur) return; unlocked = true; blocked = false; if (!from) from = begun(); patch(); }).catch(e => { if (me !== cur || e?.name === 'AbortError') return; blocked = true; patch(); }); };
   const hush = () => { if (cur || wants) { snd.pause(); cur = ''; wants = false; from = 0; } };
   // Met le lecteur dans l'état demandé par la partie.
@@ -27,7 +28,7 @@ const BlindUI = ctx => {
     if (!b || b.phase === 'end') { if (wants) { snd.pause(); wants = false; } return; }
     const key = b.uid + ':' + b.n;
     if (key !== cur) {
-      cur = key; tries = []; buzz = null; near = ''; from = 0; loaded = failed = blocked = false; copied = '';
+      cur = key; late = b.phase === 'play'; tries = []; buzz = null; near = ''; from = 0; loaded = failed = blocked = false; copied = '';
       if (wants) snd.pause(); wants = false;
       if (!b.id) { loaded = true; return; }
       Player.clip(b.id).then(u => { if (cur !== key) return; snd.src = u; snd.load(); loaded = true; const p = state(); if (p && ['play', 'reveal'].includes(p.phase)) { wants = true; start(); } }).catch(() => { if (cur !== key) return; failed = true; if (guest()) setTimeout(() => { if (cur === key) { cur = ''; sync(state()); } }, 2000); });
@@ -49,11 +50,11 @@ const BlindUI = ctx => {
   };
   const phase = (p, ms) => { const b = S().bt; b.phase = p; due = ms ? now() + ms : 0; save(); show(); };
   const show = () => { const b = S().bt; sync(pub()); if (S().view !== 'bt') return; b.phase === 'end' || !document.querySelector('#bt') ? render() : patch(); tell(); };
-  const begin = () => {
-    const s = set(), alone = solo(), pool = s.themes.reduce((t, k) => t + LIBRARY[k].length, 0), total = Math.min(s.n, pool);
-    const l = Blind.draw(LIBRARY, s.themes, Math.min(pool, total + 8), S().heardIds || []);
+  const begin = day => {
+    const s = day ? { ...set(), themes: Object.keys(LIBRARY), n: 10, secs: 20, clue: true } : set(), alone = !!day || solo(), pool = s.themes.reduce((t, k) => t + LIBRARY[k].length, 0), total = Math.min(s.n, pool);
+    const l = day ? Blind.daily(LIBRARY, day, total + 4) : Blind.draw(LIBRARY, s.themes, Math.min(pool, total + 8), S().heardIds || []);
     S().game = S().game?.remote ? null : S().game;
-    S().bt = { uid: Room.uid(), solo: alone, mode: alone ? 'write' : s.mode, name: listName(s.themes), themes: s.themes, songs: l.slice(0, total), spare: l.slice(total), total, n: 0, secs: s.secs, clue: s.clue, sound: alone ? 'all' : s.sound, players: {}, round: {}, buzz: null, res: null, hist: [], phase: 'ready' };
+    S().bt = { uid: Room.uid(), daily: day || '', solo: alone, mode: alone ? 'write' : s.mode, name: day ? 'Défi du jour' : listName(s.themes), themes: s.themes, songs: l.slice(0, total), spare: l.slice(total), total, n: 0, secs: s.secs, clue: s.clue, sound: alone ? 'all' : s.sound, players: {}, round: {}, buzz: null, res: null, hist: [], phase: 'ready' };
     const b = S().bt; if (b.mode === 'gm') s.locals.forEach((n, i) => { b.players['l' + i] = { ...Blind.player(n), local: true }; });
     if (S().room) S().room.open = false;
     roster(b); cur = ''; go('bt'); phase('ready', READY);
@@ -74,7 +75,8 @@ const BlindUI = ctx => {
   };
   const finish = () => {
     const b = S().bt, me = b.players[S().me.id];
-    if (b.solo) { const p = Math.round((me.titles + me.artists) / (b.total * 2) * 100); b.pct = p; b.record = p > (S().btBest || 0); S().btBest = Math.max(p, S().btBest || 0); }
+    if (b.daily) { b.grid = b.hist.map(h => String(+!!h.t.length + +!!h.a.length)); const old = S().daily; S().daily = { day: b.daily, grid: b.grid, score: me.titles + me.artists, streak: old?.day === b.daily ? old.streak : Blind.streak(old, b.daily) }; }
+    else if (b.solo) { const p = Math.round((me.titles + me.artists) / (b.total * 2) * 100); b.pct = p; b.record = p > (S().btBest || 0); S().btBest = Math.max(p, S().btBest || 0); }
     phase('end');
   };
   // Réponses écrites d'un joueur (liste complète à chaque envoi : une perte est rattrapée à l'envoi suivant).
@@ -86,10 +88,10 @@ const BlindUI = ctx => {
     if (present(b).every(i => b.round[i]?.t && b.round[i]?.a)) { const k = cur; due = Math.min(due, now() + 700); setTimeout(() => { if (k === cur && b.phase === 'play') reveal(); }, 700); }
   };
   const buzzers = () => { const b = S().bt; return Object.entries(b.round).filter(([, r]) => r.bz !== undefined && !r.out).sort((x, y) => x[1].bz - y[1].bz); };
-  const floor = id => { const b = S().bt; if (!['play', 'buzz'].includes(b.phase)) return; if (b.phase === 'play') held = Math.max(4000, due - now()); b.buzz = id; grace = 0; phase('buzz'); };
+  const floor = id => { const b = S().bt; if (!['play', 'buzz'].includes(b.phase)) return; Fx.sfx('buzz'); if (b.phase === 'play') held = Math.max(4000, due - now()); b.buzz = id; grace = 0; phase('buzz'); };
   const judge = k => {
     const b = S().bt, id = b.buzz, p = b.players[id]; if (b.phase !== 'buzz' || !p) return;
-    const r = b.round[id] ||= {}, found = x => Object.values(b.round).some(q => q[x]), m = last(b) ? 2 : 1;
+    Fx.sfx(k === 'no' ? 'bad' : 'good'); const r = b.round[id] ||= {}, found = x => Object.values(b.round).some(q => q[x]), m = last(b) ? 2 : 1;
     if (k === 'no') { r.out = true; p.streak = 0; }
     else for (const x of k === 'ta' ? ['t', 'a'] : [k]) if (!found(x)) { r[x] = true; r.gain = (r.gain || 0) + m; p.score += m; p[x === 't' ? 'titles' : 'artists']++; }
     if (k !== 'no') { p.fast++; p.streak++; p.best = Math.max(p.best, p.streak); }
@@ -125,7 +127,7 @@ const BlindUI = ctx => {
   const pub = () => {
     const b = S().bt; if (!b) return null; const [t, a, id] = song(b), shown = ['reveal', 'end'].includes(b.phase);
     return { uid: b.uid, mode: b.mode, name: b.name, n: b.n, total: b.total, phase: b.phase, solo: b.solo, secs: b.secs, clue: b.clue, seq, id: b.phase === 'end' ? 0 : id, mute: b.sound !== 'all', left: due ? Math.max(1, Math.round(due - now())) : 0, answer: shown ? [t, a] : null, buzz: b.buzz, pct: b.pct, record: b.record,
-      players: Object.entries(b.players).map(([k, p]) => { const r = shown && b.res ? b.res[k] || {} : b.round[k] || {}; return { id: k, name: p.name, score: p.score, titles: p.titles, artists: p.artists, fast: p.fast, best: p.best, streak: p.streak, local: !!p.local, t: !!r.t, a: !!r.a, out: !!r.out, gain: (shown ? r.gain : 0) || 0, quick: !!r.fast, fire: !!r.fire }; }), hist: b.phase === 'end' ? b.hist : [] };
+      players: Object.entries(b.players).map(([k, p]) => { const r = shown && b.res ? b.res[k] || {} : b.round[k] || {}; return { id: k, name: p.name, score: p.score, titles: p.titles, artists: p.artists, fast: p.fast, best: p.best, streak: p.streak, local: !!p.local, t: !!r.t, a: !!r.a, out: !!r.out, gain: (shown ? r.gain : 0) || 0, quick: !!r.fast, fire: !!r.fire }; }), hist: b.phase === 'end' ? b.hist : [], daily: b.daily, grid: b.grid };
   };
   const unpack = m => {
     const int = (v, max) => { if (!Number.isInteger(v) || v < 0 || v >= max) throw 0; return v; };
@@ -141,27 +143,28 @@ const BlindUI = ctx => {
   // ---- Écrans ----
   const mosaic = l => Array.from({ length: 4 }, (_, i) => Covers.svg(l[Math.floor(i * l.length / 4 + 3) % l.length])).join('');
   const PICKS = Object.fromEntries(Object.entries(LIBRARY).map(([k, l]) => [k, mosaic(Blind.draw({ [k]: l }, [k], 12))]));
-  const bar = () => { const t = set().themes, n = t.reduce((a, k) => a + LIBRARY[k].length, 0); return t.length ? `<p><b>${t.length} thème${t.length > 1 ? 's' : ''}</b>, ${n} chansons</p><div class="two"><button data-do="btsolo">Jouer seul</button><button class="go" data-do="btroom">Inviter mes amis</button></div>` : '<p class="mute">Choisis un ou plusieurs thèmes pour commencer.</p>'; };
+  const bar = () => { const t = set().themes, n = t.reduce((a, k) => a + LIBRARY[k].length, 0); return t.length ? ctx.pickBar(`<b>${t.length} thème${t.length > 1 ? 's' : ''}</b>, ${n} chansons`, 'btsolo', 'btroom') : ''; };
+  const squares = g => `<div class="grid" role="img" aria-label="${g.filter(x => x === '2').length} complètes, ${g.filter(x => x === '1').length} à moitié, ${g.filter(x => x === '0').length} ratées">${g.map(x => `<i class="g${x}"></i>`).join('')}</div>`;
+  const days = n => (n > 1 ? `${n} jours de suite` : 'Premier jour');
+  const daily = () => { const d = S().daily, done = d?.day === today(), run = d && (done || Blind.streak(d, today()) > 1) ? d.streak : 0;
+    return `<div class="daily"><div><h2>Défi du jour</h2><p>${done ? `${d.score} sur 20 aujourd’hui. ${days(d.streak)}. Le prochain arrive demain.` : `10 chansons, les mêmes pour tout le monde. ${run ? `Garde ta série : ${days(run)}.` : 'Un seul essai par jour.'}`}</p></div>${done ? squares(d.grid) : ''}<button class="${done ? '' : 'go'}" data-do="${done ? 'btday' : 'btdaily'}">${done ? copied || 'Partager mon score' : 'Relever le défi'}</button></div>`; };
   const home = () => {
     const on = set().themes, shelf = z => `<section><div class="headrow"><h2>${ZONES[z]}</h2><button data-do="btall" data-z="${z}">${YEARS.every(y => on.includes(z + ' ' + y)) ? 'Tout enlever' : 'Tout choisir'}</button></div><div class="shelf even">${YEARS.map(y => { const k = z + ' ' + y; return `<button class="list theme" data-do="bttheme" data-k="${k}" aria-pressed="${on.includes(k)}"><span class="mos">${PICKS[k]}</span><b>Années ${y < 2000 ? y % 100 : y}</b><span class="mute">${LIBRARY[k].length} chansons</span></button>`; }).join('')}</div></section>`;
-    return `${shelf('fr')}${shelf('w')}<p class="mute" style="margin-bottom:20px">Sélection maison de ${TOTAL} chansons. Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.</p><div class="stick pickbar" data-pickbar>${bar()}</div>`;
+    return `${shelf('fr')}${shelf('w')}<p class="mute" style="margin-bottom:20px">Sélection maison de ${TOTAL} chansons. Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.</p>${ctx.foot()}<div class="stick pickbar" data-pickbar>${bar()}</div>`;
   };
-  const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(val) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  const seg = ctx.seg, ready = () => !solo() && set().mode === 'gm' && set().locals.length > 0;
   const setup = () => {
-    const s = set(), alone = solo(), gm = !alone && s.mode === 'gm', ready = alone || people.size || (gm && s.locals.length), max = s.themes.reduce((a, k) => a + LIBRARY[k].length, 0);
-    return `<div class="wrap lobby"><div class="top"><button data-do="${alone ? 'home' : 'closeRoom'}">${alone ? 'Retour' : 'Annuler'}</button><h2>${alone ? 'Blind test' : 'Invite tes amis'}</h2></div>
-    ${ctx.ticket(LIBRARY[s.themes[0]] ? s.themes.flatMap(k => LIBRARY[k].slice(0, 5)).slice(0, 5) : [], listName(s.themes), `${Math.min(s.n, max)} chansons à trouver`, !alone)}
-    ${alone ? '' : `<form class="namer"><div><label for="hname">Ton prénom</label><input type="text" id="hname" maxlength="20" autocomplete="given-name" value="${esc(S().me.name)}"></div></form>
-    <fieldset><legend>Comment répondre ?</legend><div class="modes">${[['write', 'Chacun écrit', 'On tape le titre et l’artiste sur son téléphone. Les points tombent tout seuls.'], ['gm', 'Maître du jeu', 'Tu lances la musique, les autres buzzent et répondent à voix haute. Tu donnes les points.']].map(([v, t, d]) => `<label><input type="radio" name="btmode" value="${v}" ${s.mode === v ? 'checked' : ''}><span><b>${t}</b>${d}</span></label>`).join('')}</div></fieldset>
-    <section><h2>Joueurs</h2><ul class="people" data-people>${ctx.peopleList()}</ul><p class="mute" data-state role="status">${ctx.stateText()}</p>
-    ${gm ? `<form id="local"><label for="lp">Ajouter quelqu’un sans téléphone</label><div class="inline"><input type="text" id="lp" maxlength="20" placeholder="Prénom" autocomplete="off"><button>Ajouter</button></div></form>${s.locals.length ? `<div class="seg" style="margin-top:12px">${s.locals.map((n, i) => `<button data-do="btcut" data-i="${i}" aria-label="Retirer ${esc(n)}">${esc(n)} ×</button>`).join('')}</div>` : ''}` : ''}</section>`}
-    <fieldset><legend>Nombre de chansons</legend>${seg('btn', [10, 20, 30, 50].map(x => [x, x]), s.n)}</fieldset>
+    const s = set(), alone = solo(), gm = !alone && s.mode === 'gm', max = s.themes.reduce((a, k) => a + LIBRARY[k].length, 0);
+    const songs = s.themes.flatMap(k => LIBRARY[k].slice(0, 5)).slice(0, 5), sub = `${Math.min(s.n, max)} chansons à trouver`;
+    const body = `<fieldset><legend>Nombre de chansons</legend>${seg('btn', [10, 20, 30, 50].map(x => [x, x]), s.n)}</fieldset>
     <fieldset><legend>Temps par chanson</legend>${seg('btsecs', [[15, '15 s'], [20, '20 s'], [30, '30 s']], s.secs)}</fieldset>
     <fieldset><legend>Indice pochette</legend>${seg('btclue', [[1, 'Oui'], [0, 'Non']], +s.clue)}<p class="mute">À la moitié du temps, la pochette apparaît floue puis se précise.</p></fieldset>
     ${alone ? '' : `<fieldset><legend>La musique sort de</legend>${seg('btsound', [['all', 'Tous les téléphones'], ['host', 'Mon téléphone']], s.sound)}<p class="mute">${s.sound === 'all' ? 'Pour jouer chacun chez soi.' : 'Pour jouer dans la même pièce, avec une enceinte si tu en as une.'}</p></fieldset>`}
-    <ul class="points">${gm ? '<li><b>1</b>Titre trouvé</li><li><b>1</b>Artiste trouvé</li>' : `<li><b>1</b>Titre trouvé</li><li><b>1</b>Artiste trouvé</li>${alone ? '' : '<li><b>+1</b>Premier à avoir les deux</li>'}<li><b>+1</b>En feu : les deux, trois fois de suite</li>`}<li><b>×2</b>Sur la dernière chanson</li></ul>
-    ${alone ? '' : '<p class="mute">Garde cette page ouverte : ton téléphone mène la partie.</p>'}
-    <div class="stick two">${alone ? '<button class="go" data-do="btbegin">Commencer</button>' : `<button class="${ready ? '' : 'go'}" data-do="share">${ctx.note() || 'Envoyer le lien'}</button>${ready ? '<button class="go" data-do="btbegin">Commencer</button>' : ''}`}</div></div>`;
+    <ul class="points">${gm ? '<li><b>1</b>Titre trouvé</li><li><b>1</b>Artiste trouvé</li>' : `<li><b>1</b>Titre trouvé</li><li><b>1</b>Artiste trouvé</li>${alone ? '' : '<li><b>+1</b>Premier à avoir les deux</li>'}<li><b>+1</b>En feu : les deux, trois fois de suite</li>`}<li><b>×2</b>Sur la dernière chanson</li></ul>`;
+    if (alone) return `<div class="wrap lobby"><div class="top"><button data-do="home">Retour</button><h2>Ton blind test</h2></div>${ctx.ticket(songs, listName(s.themes), sub)}${body}<div class="stick"><button class="go" data-do="btbegin">Commencer</button></div></div>`;
+    return ctx.salon({ songs, name: listName(s.themes), sub, body,
+      before: `<fieldset><legend>Comment répondre ?</legend><div class="modes">${[['write', 'Chacun écrit', 'On tape le titre et l’artiste sur son téléphone. Les points tombent tout seuls.'], ['gm', 'Maître du jeu', 'Tu lances la musique, les autres buzzent et répondent à voix haute. Tu donnes les points.']].map(([v, t, d]) => `<label><input type="radio" name="btmode" value="${v}" ${s.mode === v ? 'checked' : ''}><span><b>${t}</b>${d}</span></label>`).join('')}</div></fieldset>`,
+      extra: gm ? `<form id="local"><label for="lp">Ajouter quelqu’un sans téléphone</label><div class="inline"><input type="text" id="lp" maxlength="20" placeholder="Prénom" autocomplete="off"><button>Ajouter</button></div></form>${s.locals.length ? `<div class="seg" style="margin-top:12px">${s.locals.map((n, i) => `<button data-do="btcut" data-i="${i}" aria-label="Retirer ${esc(n)}">${esc(n)} ×</button>`).join('')}</div>` : ''}` : '' });
   };
   const waiting = l => `<p class="rule"><span class="x2">?</span><span>Un extrait démarre, tu dois trouver <b>le titre et l’artiste</b>.</span></p>`;
 
@@ -204,7 +207,7 @@ const BlindUI = ctx => {
     const b = state(); if (!b) return '';
     if (b.phase === 'end') return end(b);
     return `<div id="bt"><div class="bar"><button data-do="${guest() ? 'quit' : 'btquit'}">${ctx.armed() === 'btquit' ? 'Sûr ?' : 'Quitter'}</button><div><b>Chanson <span data-n></span> sur ${b.total}</b><span class="mute">${esc(b.name)}</span></div><div class="act" data-side></div></div><div class="prog"><i data-time></i></div>
-    <div data-stage></div><div class="entry">${entry(b)}</div><button class="go wide" data-do="btsound" data-blocked hidden>Lancer le son</button><ul class="board" data-board></ul></div>`;
+    <div data-stage></div><div class="entry">${entry(b)}</div><button class="go wide" data-do="btsound" data-blocked hidden>Lancer le son</button><ul class="board" data-board></ul>${b.solo ? '' : Fx.dock()}</div>`;
   };
   const put = (sel, html) => { const e = document.querySelector(sel); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
   const patch = () => {
@@ -222,41 +225,52 @@ const BlindUI = ctx => {
     const left = b.phase === 'buzz' ? held : Math.max(0, due - now()), all = b.secs * 1000;
     if (b.phase === 'play' || b.phase === 'ready') el.style.width = (b.phase === 'ready' ? 100 : left / all * 100) + '%'; else if (b.phase === 'reveal') el.style.width = '0%';
     el.classList.toggle('hot', b.phase === 'play' && left < 5000);
-    const c = document.querySelector('[data-count]'); if (c) { const v = String(Math.max(1, Math.ceil(left / 1000))); if (c.textContent !== v) c.textContent = v; }
+    const c = document.querySelector('[data-count]'); if (c) { const v = String(Math.max(1, Math.ceil(left / 1000))); if (c.textContent !== v) { c.textContent = v; Fx.sfx('tick'); } }
     const k = document.querySelector('[data-clue]'); if (k && b.phase === 'play') { const p = 1 - left / (all / 2); k.style.opacity = p > 0 ? 1 : 0; k.style.setProperty('--b', (24 - 16 * Math.max(0, p)).toFixed(1) + 'px'); }
   };
 
   const end = b => {
-    const l = Blind.ranking(b.players.map((p, i) => ({ ...p, i }))), w = l.filter(p => p.rank === 1), me = mine(b), conf = `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i * 53) % 900}ms;--c:${['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff4a1f', '#8fd6d2'][i % 6]};--s:${(i * 29) % 360}deg"></i>`).join('')}</div>`;
+    const l = Blind.ranking(b.players.map((p, i) => ({ ...p, i }))), w = l.filter(p => p.rank === 1), me = mine(b), conf = Fx.confetti();
     const max = (k, min = 1) => { const m = Math.max(...l.map(p => p[k])); return m >= min ? [m, l.filter(p => p[k] === m)] : null; }, names = x => x.map(p => (p === me || p.id === S().me.id ? 'Toi' : esc(p.name))).join(' et ');
     const award = (t, r, d) => (r && r[1].length < 3 ? `<li><span class="faces">${r[1].map(p => avatar(p.name, p.i)).join('')}</span><div><b>${t} : ${names(r[1])}</b><br><span class="mute">${d(r[0])}</span></div></li>` : '');
     const awards = l.length < 2 ? '' : award(b.mode === 'gm' ? 'Le roi du buzzer' : 'Le plus rapide', max('fast'), n => (b.mode === 'gm' ? `${n} bonne${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}` : `${n} fois premier à tout trouver`)) + award('L’oreille des titres', max('titles', 2), n => `${n} titres trouvés`) + award('L’ami des artistes', max('artists', 2), n => `${n} artistes trouvés`) + award('La plus belle série', max('best', 2), n => `${n} ${b.mode === 'gm' ? 'bonnes réponses' : 'chansons complètes'} de suite`);
     const none = b.hist.filter(h => !h.t.length && !h.a.length).length, pod = [l[1], l[0], l[2]];
-    const head = b.solo ? `<p><b>${esc(b.name)}</b></p><div class="pct">${b.pct} %</div><h1>${b.record ? 'Nouveau record' : b.pct >= 80 ? 'Oreille en or' : b.pct >= 50 ? 'Bien joué' : 'À retenter'}</h1><p>${me.titles} titre${me.titles > 1 ? 's' : ''} et ${me.artists} artiste${me.artists > 1 ? 's' : ''} sur ${b.total} chansons, ${me.score} points</p>`
+    const final = 'bt' + b.uid; if (sung !== final) { sung = final; Fx.sfx('win'); }
+    if (!window.claude) Fx.prepare(final, () => ({ bg: '#18191b', fg: '#fff', drawn: !!b.daily, dare: 'Tu fais mieux ?', /* défi : jamais les vraies pochettes, elles donneraient les réponses */ covers: b.daily ? TOPS.flatMap(t => t.songs.slice(0, 1)) : b.hist.map(h => BYID.get(h.id)).filter(Boolean).slice(0, 10), top: b.daily ? 'Défi du ' + frDay(b.daily) : b.name, url: ctx.site(), ...(b.solo ? { big: 170, title: b.daily ? `${me.titles + me.artists} sur 20` : `${b.pct} %`, sub: `${me.titles} titre${me.titles > 1 ? 's' : ''} et ${me.artists} artiste${me.artists > 1 ? 's' : ''} sur ${b.total} chansons`, grid: b.hist.length <= 20 ? b.hist.map(h => String(+!!h.t.length + +!!h.a.length)) : null } : { title: w.length > 1 ? 'Égalité\u00a0!' : `${w[0].name} gagne\u00a0!`, podium: l.slice(0, 3) }) }));
+    const pic = window.claude ? `<button data-do="btcopy">${copied || 'Copier le résultat'}</button>` : '<button data-do="image">Partager en image</button>';
+    const head = b.daily ? `<p><b>Défi du ${frDay(b.daily)}</b></p><div class="pct">${me.titles + me.artists}<small> sur 20</small></div>${squares(b.grid)}<h1>${me.titles + me.artists >= 16 ? 'Oreille en or' : me.titles + me.artists >= 10 ? 'Bien joué' : 'À demain'}</h1><p>${days(S().daily?.streak || 1)}. Envoie ton score, tes amis ont les mêmes chansons.</p>` : b.solo ? `<p><b>${esc(b.name)}</b></p><div class="pct">${b.pct} %</div><h1>${b.record ? 'Nouveau record' : b.pct >= 80 ? 'Oreille en or' : b.pct >= 50 ? 'Bien joué' : 'À retenter'}</h1><p>${me.titles} titre${me.titles > 1 ? 's' : ''} et ${me.artists} artiste${me.artists > 1 ? 's' : ''} sur ${b.total} chansons, ${me.score} points</p>`
       : `<p><b>${esc(b.name)}</b></p><h1>${w.length > 1 ? 'Égalité !' : w[0].id === S().me.id ? 'Tu gagnes !' : `${esc(w[0].name)} gagne !`}</h1><p>${w.length > 1 ? names(w) + ' terminent à ' : 'Avec '}${w[0].score} point${Math.abs(w[0].score) > 1 ? 's' : ''}</p><div class="podium">${pod.map((p, k) => (p ? `<div class="p${p.rank}" style="--o:${[1, 2, 0][k]}">${avatar(p.name, p.i)}<b>${p.id === S().me.id ? 'Toi' : esc(p.name)}</b><span>${p.rank}</span></div>` : '')).join('')}</div>`;
-    return `<header class="champ bend">${conf}${head}<div class="btns">${guest() ? '' : '<button class="go" data-do="btagain">Rejouer</button>'}<button data-do="btcopy">${copied || 'Copier le résultat'}</button></div></header>
+    return `<header class="champ bend">${conf}${head}<div class="btns">${b.daily ? `<button class="go" data-do="btday">${copied || 'Partager mon score'}</button>` : guest() ? '' : '<button class="go" data-do="btagain">Rejouer</button>'}${pic}</div>${b.solo ? '' : Fx.dock()}</header>
     <div class="wrap">${b.solo ? '' : `<section><h2>Classement</h2><ol class="rank">${l.map(p => `<li><i>${p.rank}</i>${avatar(p.name, p.i)}<div><b>${p.id === S().me.id ? 'Toi' : esc(p.name)}</b><span class="mute">${p.titles} titre${p.titles > 1 ? 's' : ''}, ${p.artists} artiste${p.artists > 1 ? 's' : ''}</span></div><strong>${p.score}</strong></li>`).join('')}</ol></section>`}
     ${awards ? `<section><h2>Le palmarès</h2><ul class="rows">${awards}</ul></section>` : ''}
-    <section><h2>Les chansons</h2>${none ? `<p class="mute" style="margin-bottom:8px">${none} chanson${none > 1 ? 's' : ''} que personne n’a trouvée${none > 1 ? 's' : ''}.</p>` : ''}<ul class="rows">${b.hist.map(h => { const s = BYID.get(h.id); if (!s) return ''; const both = h.t.filter(n => h.a.includes(n)), half = [...h.t, ...h.a].filter(n => !both.includes(n)); return `<li>${Covers.svg(s)}<div><b>${esc(s[0])}</b><br><span class="mute">${esc(s[1])}</span><br><span class="mute">${b.solo ? (both.length ? 'Trouvée' : half.length ? 'Trouvée à moitié' : 'Ratée') : both.length ? 'Trouvée par ' + both.map(esc).join(', ') : half.length ? 'À moitié par ' + [...new Set(half)].map(esc).join(', ') : 'Personne'}</span></div></li>`; }).join('')}</ul></section>
-    <div class="btns">${guest() ? '<button data-do="quit">Quitter la partie</button>' : '<button data-do="btquit">Accueil</button>'}</div></div>`;
+    <section><h2>Les chansons</h2>${none ? `<p class="mute" style="margin-bottom:8px">${none} chanson${none > 1 ? 's' : ''} que ${b.solo ? 'tu n’as pas' : 'personne n’a'} trouvée${none > 1 ? 's' : ''}.</p>` : ''}<ul class="rows">${b.hist.map(h => { const s = BYID.get(h.id); if (!s) return ''; const both = h.t.filter(n => h.a.includes(n)), half = [...h.t, ...h.a].filter(n => !both.includes(n)); return `<li>${Covers.svg(s)}<div><b>${esc(s[0])}</b><br><span class="mute">${esc(s[1])}</span><br><span class="mute">${b.solo ? (both.length ? 'Trouvée' : half.length ? 'Trouvée à moitié' : 'Ratée') : both.length ? 'Trouvée par ' + both.map(esc).join(', ') : half.length ? 'À moitié par ' + [...new Set(half)].map(esc).join(', ') : 'Personne'}</span></div></li>`; }).join('')}</ul></section>
+    <div class="btns">${guest() ? '<button data-do="quit">Quitter la partie</button>' : b.solo ? '<button data-do="btquit">Accueil</button>' : '<button data-do="change">Changer de jeu</button><button data-do="btquit">Fermer le salon</button>'}</div></div>`;
   };
+  const frDay = d => d.split('-').reverse().slice(0, 2).join('/');
 
   const say = q => {
     const b = state(); if (!q.trim() || b?.phase !== 'play') return;
     const s = secret(b), c = Blind.check(q, s), me = mine(b); tries.push({ q: q.slice(0, 120), ms: Math.round(from ? now() - from : 0) });
     near = c.t || c.a ? '' : c.near ? 'Presque ! Vérifie l’écriture.' : 'Non, essaie encore.';
+    Fx.sfx(c.t || c.a ? 'good' : 'bad');
     if (me) { if (c.t) me.t = true; if (c.a) me.a = true; }
     if (guest()) { patch(); hello(); } else { answers(S().me.id, tries, TAB); patch(); }
   };
   const acts = {
-    mode: b => { S().tab = b.dataset.v; save(); render(); },
+    btdaily: () => { const d = today(); if (S().daily?.day === d) return; if (S().room) ctx.closeRoom(); begin(d); },
+    btday: async () => {
+      const d = S().daily, t = `Défi du jour ${frDay(d.day)} : ${d.score} sur 20\n${d.grid.map(x => ['⬛', '🟨', '🟧'][x]).join('')}\nTu fais mieux ?`, url = 'https://' + ctx.site() + '/';
+      try { if (navigator.share) return await navigator.share({ text: t, url }); await navigator.clipboard.writeText(t + '\n' + url); copied = 'Copié'; } catch (e) { if (e?.name === 'AbortError') return; copied = 'Copie refusée'; }
+      render();
+    },
+    mode: b => { S().tab = b.dataset.v; copied = ''; save(); render(); },
     bttheme: b => { const k = b.dataset.k, t = set().themes; change({ themes: t.includes(k) ? t.filter(x => x !== k) : [...t, k] }); b.setAttribute('aria-pressed', !t.includes(k)); refresh(); },
     btall: b => { const ks = YEARS.map(y => b.dataset.z + ' ' + y), t = set().themes, all = ks.every(k => t.includes(k)); change({ themes: all ? t.filter(k => !ks.includes(k)) : [...new Set([...t, ...ks])] }); refresh(); },
     btsolo: () => { if (S().room) ctx.closeRoom(); go('btset'); },
     btroom: () => { ctx.openRoom('blind'); go('btset'); tell(); },
     btcut: b => { change({ locals: set().locals.filter((_, i) => i !== +b.dataset.i) }); render(); },
-    btbegin: () => begin(), btnext: () => nextSong(), btshow: () => reveal(),
-    btbuzz: () => { const b = state(); if (b?.phase !== 'play' || buzz) return; buzz = { s: b.seq, ms: Math.round(from ? now() - from : 0) }; navigator.vibrate?.(40); patch(); hello(); },
+    btbegin: () => begin(''), btnext: () => nextSong(), btshow: () => reveal(),
+    btbuzz: () => { const b = state(); if (b?.phase !== 'play' || buzz) return; buzz = { s: b.seq, ms: Math.round(from ? now() - from : 0) }; navigator.vibrate?.(40); Fx.sfx('buzz'); patch(); hello(); },
     btgive: b => floor(b.dataset.id), btjudge: b => judge(b.dataset.k),
     btpt: b => { const p = S().bt.players[b.dataset.id]; if (p) { p.score += +b.dataset.v; save(); patch(); tell(); } },
     btsound: () => { blocked = false; start(); patch(); },
@@ -269,9 +283,9 @@ const BlindUI = ctx => {
   const onsubmit = e => {
     if (e.target.id === 'bta') { const q = document.getElementById('btq'), v = q.value; q.value = ''; q.focus(); say(v); return true; }
     if (e.target.id === 'local') { const n = document.getElementById('lp').value.trim(); if (n) { change({ locals: [...set().locals, n].slice(0, 20) }); render(); document.getElementById('lp')?.focus(); } return true; }
-    return e.target.classList.contains('namer');
+    return false;
   };
   // Après un rechargement : on reprend au début de la chanson en cours, les scores sont gardés.
   const resume = () => { const b = S().bt; if (!b) return; if (b.phase === 'end') return; if (b.phase === 'reveal') { cur = ''; return void phase('reveal', b.mode === 'write' ? 4000 : 0); } b.round = {}; b.buzz = null; cur = ''; phase('ready', READY); };
-  return { home, setup, view, waiting, patch, sync: () => sync(state()), hush, heard, pub, unpack, receive, outbox, acts, onchange, onsubmit, resume, TOTAL, name: () => listName(set().themes) };
+  return { home, daily, setup, ready, view, waiting, patch, sync: () => sync(state()), hush, heard, pub, unpack, receive, outbox, acts, onchange, onsubmit, resume, TOTAL, name: () => listName(set().themes) };
 };
