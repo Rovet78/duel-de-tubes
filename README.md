@@ -3,6 +3,7 @@
 Jeu de tournoi musical : 32 chansons s'affrontent deux par deux, une seule gagne.
 
 - Jouer : https://rovet78.github.io/duel-de-tubes/
+- À plusieurs : partie à distance avec un code, votes chiffrés, relayés par les serveurs publics EMQX et HiveMQ.
 - Extraits de 30 secondes et pochettes : servis par Deezer, rien n'est copié ici.
 - Classements : calculés à partir des tops annuels de Media Traffic (monde) et du SNEP (France).
 - Tests : `node test.js`

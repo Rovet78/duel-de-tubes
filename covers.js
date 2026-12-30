@@ -45,5 +45,13 @@ const Covers = (() => {
   window.Covers_fill = () => document.querySelectorAll('svg.cover:not([data-m=""])').forEach(e => { if (!e.querySelector('image')) e.insertAdjacentHTML('beforeend', image(e.dataset.m)); });
   if (window.claude) { const t = document.createElement('script'); t.src = 'pochettes.js'; t.async = true; document.head.append(t); }
   const svg = s => { const i = id(s), p = P[i % P.length]; return `<svg class="cover" data-m="${md5(s)}" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${b(0, 0, 100, 100, p[1])}${M[i % M.length](rng(i * 7919), p[2], p[3], s[0])}${md5(s) ? image(md5(s)) : ''}</svg>`; };
-  return { svg, ground: s => P[id(s) % P.length][0], ink: INK };
+  // Fond de l'écran : couleur tirée de la pochette. Deux fonds trop proches : le second prend l'autre couleur de sa pochette.
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  const lum = h => rgb(h).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+  const cols = s => { const d = typeof DEEZER !== 'undefined' && DEEZER[key(s)]; return d ? ['#' + d[2], '#' + d[3]] : [P[id(s) % P.length][0], P[(id(s) + 5) % P.length][0]]; };
+  const style = g => `--g:${g};--t:${lum(g) > .18 ? INK : '#fff'}`;
+  const ground = s => style(cols(s)[0]);
+  const grounds = (a, b) => { const [a1, a2] = cols(a), [b1, b2] = cols(b); const p = [[a1, b1], [a1, b2], [a2, b1]].find(x => far(...x) > 75) || [a1, b2]; return p.map(style); };
+  return { svg, ground, grounds };
 })();
