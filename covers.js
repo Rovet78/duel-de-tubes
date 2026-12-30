@@ -1,0 +1,49 @@
+// Pochettes dessinées : chaque titre a sa couleur et son motif, toujours les mêmes d'une partie à l'autre.
+// [fond de l'écran de duel, fond de la pochette, forme 1, forme 2]
+const Covers = (() => {
+  const INK = '#18191b';
+  const P = [
+    ['#ffb8cf', '#d7263d', '#ffe3ea', '#18191b'], ['#bfe3d0', '#0b5d3b', '#f6c945', '#eaf7ef'],
+    ['#ffd36b', '#1d3fbb', '#ffd36b', '#ffffff'], ['#a9d4f5', '#f25c1f', '#fff1df', '#12355b'],
+    ['#f4a582', '#18191b', '#f4a582', '#fff3ea'], ['#d6e86a', '#1f4d2b', '#d6e86a', '#ff8fb1'],
+    ['#f2ddc0', '#b3261e', '#f7c59f', '#2b1a12'], ['#8fd6d2', '#fdf6e3', '#e4572e', '#0f4c5c'],
+    ['#ff8f70', '#fff0e6', '#c2185b', '#18191b'], ['#c9d3dc', '#22303c', '#5ec4e6', '#ffffff'],
+    ['#ffe08a', '#e64a19', '#18191b', '#fff6d8'], ['#9fc7ff', '#fff', '#1746a2', '#ff5a36'],
+    ['#f7a8b8', '#0f5257', '#ffcf56', '#f7a8b8'], ['#b9e08c', '#fff7d6', '#2f7d32', '#d7263d'],
+    ['#e9c9a4', '#264653', '#e9c46a', '#e76f51'], ['#8bc4e8', '#0a2540', '#ff6b6b', '#ffe66d']
+  ];
+  const rng = s => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  const c = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+  const b = (x, y, w, h, f, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${more}/>`;
+  const esc = s => s.replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
+  const letter = (ch, f, size, y) => `<text x="50" y="${y}" text-anchor="middle" font-family="Anybody,Arial Black,sans-serif" font-weight="800" font-size="${size}" fill="${f}">${esc(ch)}</text>`;
+  const first = t => (t.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+  const M = [
+    (r, a, d) => { const x = 20 + r() * 60, y = 25 + r() * 50; return rep(6, i => c(x, y, 74 - i * 12, i % 2 ? d : a)); },
+    (r, a, d) => { const n = 3 + Math.floor(r() * 3), s = 100 / n; return rep(n * n, i => { const x = i % n * s, y = Math.floor(i / n) * s, k = Math.floor(r() * 4); return `<path d="M0 0H${s}A${s} ${s} 0 0 1 0 ${s}Z" fill="${r() < .5 ? a : d}" transform="translate(${x} ${y}) rotate(${k * 90} ${s / 2} ${s / 2})"/>`; }); },
+    (r, a, d, t) => c(38 + r() * 24, 38 + r() * 24, 40, a) + letter(first(t), d, 62, 72),
+    (r, a, d) => { const x = 30 + r() * 40, n = 10 + Math.floor(r() * 6); return rep(n, i => `<path d="M${x} 100L${x - 5} -80L${x + 5} -80Z" fill="${a}" transform="rotate(${-90 + i * 180 / (n - 1)} ${x} 100)"/>`) + c(x, 100, 26, d); },
+    (r, a, d) => rep(9, i => { const h = 18 + r() * 72; return b(4 + i * 10.4, 100 - h, 8, h, i === 4 ? d : a); }),
+    (r, a, d) => { const k = r() * 180; return `<g transform="rotate(${k} 50 50)">` + rep(8, i => b(-30, -26 + i * 20, 160, 10, i % 3 === 1 ? d : a)) + '</g>'; },
+    (r, a, d) => rep(7, i => `<path d="M-10 ${14 + i * 14}Q15 ${-6 + i * 14 + r() * 8} 40 ${14 + i * 14}T90 ${14 + i * 14}T140 ${14 + i * 14}" fill="none" stroke="${i === 3 ? d : a}" stroke-width="6"/>`),
+    (r, a, d) => { const o = Math.floor(r() * 25); return rep(25, i => c(12 + i % 5 * 19, 12 + Math.floor(i / 5) * 19, i === o ? 9 : 3 + r() * 5, i === o ? d : a)); },
+    (r, a, d) => `<g transform="rotate(${r() * 90} 50 50)">` + rep(5, i => b(i * 10, i * 10, 100 - i * 20, 100 - i * 20, ['none', a, 'none', d, a][i], `stroke="${a}" stroke-width="2.5"`)) + '</g>',
+    (r, a, d, t) => letter(first(t), a, 128, 98) + b(0, 62 + r() * 14, 100, 9, d),
+    (r, a, d) => { const y = 52 + r() * 14; return c(50, y, 32, a) + b(0, y, 100, 60, d) + rep(4, i => b(18 + i * 7, y + 6 + i * 9, 64 - i * 14, 3.5, a)); },
+    (r, a, d) => { const n = 5; return rep(n * n, i => (i + Math.floor(i / n)) % 2 && n % 2 === 0 || i % 2 ? b(i % n * 20, Math.floor(i / n) * 20, 20, 20, a) : '') + c(30 + r() * 40, 30 + r() * 40, 22, d); },
+    (r, a, d) => { const g = r() * 360; return `<g transform="rotate(${g} 50 50)">` + rep(8, i => `<ellipse cx="50" cy="24" rx="11" ry="24" fill="${a}" transform="rotate(${i * 45} 50 50)"/>`) + '</g>' + c(50, 50, 13, d); }
+  ];
+  const ids = new Map();
+  const key = s => (s[0] + '|' + s[1]).toLowerCase();
+  if (typeof TOPS !== 'undefined') TOPS.forEach(t => t.songs.forEach(s => ids.has(key(s)) || ids.set(key(s), ids.size)));
+  const id = s => { const k = key(s); if (!ids.has(k)) { let h = 7; for (const x of k) h = Math.imul(h, 31) + x.codePointAt(0) | 0; ids.set(k, 1000 + (h >>> 0) % 100000); } return ids.get(k); };
+  // La vraie pochette se pose sur le dessin ; si elle manque, le dessin reste.
+  // Sur un site normal elle vient de Deezer. Dans claude.ai, de pochettes.js, chargé après la page.
+  const image = m => { const u = window.claude ? window.POCHETTES?.[m] && 'data:image/jpeg;base64,' + POCHETTES[m] : `https://cdn-images.dzcdn.net/images/cover/${m}/500x500-000000-80-0-0.jpg`; return u ? `<image href="${u}" width="100" height="100"/>` : ''; };
+  const md5 = s => typeof DEEZER !== 'undefined' && DEEZER[key(s)]?.[1] || '';
+  window.Covers_fill = () => document.querySelectorAll('svg.cover:not([data-m=""])').forEach(e => { if (!e.querySelector('image')) e.insertAdjacentHTML('beforeend', image(e.dataset.m)); });
+  if (window.claude) { const t = document.createElement('script'); t.src = 'pochettes.js'; t.async = true; document.head.append(t); }
+  const svg = s => { const i = id(s), p = P[i % P.length]; return `<svg class="cover" data-m="${md5(s)}" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${b(0, 0, 100, 100, p[1])}${M[i % M.length](rng(i * 7919), p[2], p[3], s[0])}${md5(s) ? image(md5(s)) : ''}</svg>`; };
+  return { svg, ground: s => P[id(s) % P.length][0], ink: INK };
+})();
