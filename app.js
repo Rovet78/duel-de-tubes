@@ -29,7 +29,8 @@ const wave = x => { let h = 7; for (const c of x[0] + x[1]) h = Math.imul(h, 31)
 const playBtn = (x, i) => { const f = face({ key: String(i) }, x); return `<button class="play" data-do="play" data-key="${i}" data-on="${f.on}" style='--p:${Player.progress};--w:${wave(x)}' aria-label="${esc(f.label)}"><span class="ic">${f.html}</span><span class="wave"></span></button>`; };
 const failText = k => { const p = Player.state; return p.key === String(k) && p.why ? `${esc(p.why)} <a target="_blank" rel="noopener" href="${esc(p.url)}">Spotify</a>` : ''; };
 const extra = (x, i) => `<a class="yt" target="_blank" rel="noopener" href="${Player.links(x).youtube}">YouTube</a><p class="fail" role="status" data-fail="${i}">${failText(i)}</p>`;
-const turn = () => { const b = document.querySelector('.play[data-on=playing]'); if (b) { b.style.setProperty('--p', Player.progress); requestAnimationFrame(turn); } };
+let drawn = '', turning = 0; // une seule boucle à la fois, et un dessin seulement quand l'onde avance
+const turn = () => { cancelAnimationFrame(turning); const b = document.querySelector('.play[data-on=playing]'); if (!b) return; const v = Player.progress.toFixed(3); if (v !== drawn) b.style.setProperty('--p', drawn = v); turning = requestAnimationFrame(turn); };
 Player.onchange(() => {
   document.querySelectorAll('.play').forEach(b => { const x = song(+b.dataset.key); if (!x) return; const f = face({ key: b.dataset.key }, x); b.dataset.on = f.on; b.querySelector('.ic').innerHTML = f.html; b.setAttribute('aria-label', f.label); b.style.setProperty('--p', Player.progress); });
   document.querySelectorAll('[data-fail]').forEach(e => { e.innerHTML = failText(e.dataset.fail); }); turn();
@@ -122,7 +123,7 @@ const views = {
   champ() {
     const g = G(), w = Engine.champion(g), x = song(w);
     const path = g.wins.map((ms, r) => { const m = ms.indexOf(w), o = Engine.pair(g, r, m).find(v => v !== w); return [Engine.roundName(g, r), o === null ? null : song(o), g.scores[r + '-' + m]]; });
-    return `<header class="champ king" style="${Covers.ground(x)}">${Fx.confetti()}<div class="art">${Fx.disc()}${Covers.svg(x)}</div><p><b>Champion, ${esc(g.name)}</b></p><h1>${esc(x[0])}</h1><p style="font-size:19px">${esc(x[1])}${yearOf(x) ? ` <span class="yr">${yearOf(x)}</span>` : ''}</p>${playBtn(x, w)}${extra(x, w)}<div class="btns">${guest() ? '' : '<button class="go" data-do="again">Rejouer</button>'}${window.claude ? `<button data-do="copy">${note || 'Copier le résultat'}</button>` : `<button data-do="image">${note || 'Partager en image'}</button>`}</div>${g.remote ? Fx.dock() : ''}</header>
+    return `<header class="champ king" style="${crowned === g.uid ? flow : Covers.ground(x)}">${Fx.confetti()}<div class="art">${Fx.disc()}${Covers.svg(x)}</div><p><b>Champion, ${esc(g.name)}</b></p><h1>${esc(x[0])}</h1><p style="font-size:19px">${esc(x[1])}${yearOf(x) ? ` <span class="yr">${yearOf(x)}</span>` : ''}</p>${playBtn(x, w)}${extra(x, w)}<div class="btns">${guest() ? '' : '<button class="go" data-do="again">Rejouer</button>'}${window.claude ? `<button data-do="copy">${note || 'Copier le résultat'}</button>` : `<button data-do="image">${note || 'Partager en image'}</button>`}</div>${g.remote ? Fx.dock() : ''}</header>
     <div class="wrap">${g.remote ? compat(guest() ? g.stats : Engine.stats(g)) : ''}<section><h2>Son parcours</h2><ul class="rows">${[...path].reverse().map(([r, o, sc]) => `<li>${o ? Covers.mini(o) : ''}<div><span class="mute">${r}</span><br>${o ? `bat <b>${esc(o[0])}</b>${o[1] ? ', ' + esc(o[1]) : ''}${sc ? ` (${Math.max(...sc)} à ${Math.min(...sc)})` : ''}` : 'Passe directement'}</div></li>`).join('')}</ul></section>${ages(g)}<div class="btns"><button data-do="table">Voir le tableau</button>${guest() ? '<button data-do="quit">Quitter la partie</button>' : `<button data-do="undo">Annuler le dernier choix</button>${S.room ? '<button data-do="change">Changer de jeu</button><button data-do="closeRoom">Fermer le salon</button>' : '<button data-do="home">Accueil</button>'}`}</div></div>`;
   }
 };
@@ -186,13 +187,14 @@ const render = () => {
   if (guest() && live?.bt) view = 'bt';
   const wasView = app.dataset.view, was = document.activeElement?.id;
   if (guest() && live?.game) view = tab || (Engine.next(live.game) ? 'duel' : 'champ');
+  const won = document.querySelector('.side.won .art')?.getBoundingClientRect(); // avant de toucher à la mise en page, sinon la mesure est fausse
   app.style.cssText = view === 'duel' || (view === 'bt' && (guest() ? live.bt : S.bt).phase !== 'end') ? 'min-height:100%;display:grid' : '';
-  const won = document.querySelector('.side.won .art')?.getBoundingClientRect(), tabs = document.querySelector('.pill')?.className, g = G(), key = view + (view === 'duel' ? g.log.length : view === 'home' ? S.tab : '');
+  const tabs = document.querySelector('.pill')?.className, g = G(), key = view + (view === 'duel' ? g.log.length : view === 'home' ? S.tab : '');
   app.classList.toggle('enter', app.dataset.key !== key); app.dataset.key = key;
   app.innerHTML = views[view]();
   if (app.classList.contains('enter')) Fx.rise(app);
   if (view === 'champ') Fx.from(document.querySelector('.king .art'), won);
-  if (view === 'home') { const p = document.querySelector('.pill'); if (p && tabs && p.className !== tabs && !Fx.calm()) p.animate([{ transform: `translateX(${S.tab === 'blind' ? 0 : 100}%)` }, { transform: `translateX(${S.tab === 'blind' ? 100 : 0}%)` }], { duration: 320, easing: 'cubic-bezier(.32,.72,0,1)' }); Fx.demo(document.querySelector('.demo'), WALL); BT.mount() || BR.mount(pickAttrs, pickOn); }
+  if (view === 'home') { const p = document.querySelector('.pill'); if (p && tabs && p.className !== tabs && !Fx.calm()) p.animate([{ transform: `translateX(${S.tab === 'blind' ? 0 : 100}%)` }, { transform: `translateX(${S.tab === 'blind' ? 100 : 0}%)` }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)' }); Fx.demo(document.querySelector('.demo'), WALL); BT.mount() || BR.mount(pickAttrs, pickOn); }
   app.dataset.view = view; if (was && was !== 'btq' && wasView === view) document.getElementById(was)?.focus({ preventScroll: true });
   Fx.sound = S.sfx; Fx.awake(!!S.room || view === 'bt' || view === 'duel');
   if (view === 'duel') { marks(); announce(); ahead(); }
@@ -218,11 +220,12 @@ const champStory = () => {
 };
 const count = () => { const n = Engine.parse(document.getElementById('ltext').value).length, el = document.getElementById('count'); el.textContent = n > 128 ? `${n} titres : 128 au maximum.` : n ? `${n} titre${n > 1 ? 's' : ''}` : 'De 2 à 128 titres.'; };
 
+let crowned = null; // la page du champion garde la couleur sur laquelle la finale s'est terminée
 const finish = (side, wait = 640) => {
   if (busy) return; busy = true; Fx.sfx('hit');
   document.querySelectorAll('.side').forEach(e => e.classList.add(+e.dataset.side === side ? 'won' : 'lost'));
   const zone = document.querySelector('.arena'), win = document.querySelector('.side.won');
-  if (win) flow = win.getAttribute('style');
+  if (win) flow = win.getAttribute('style'); crowned = S.game.uid;
   if (win && !hosting() && !Fx.calm()) { const z = zone.getBoundingClientRect(), a = win.querySelector('.art').getBoundingClientRect(); zone.style.cssText = flow; zone.classList.add('take'); Fx.flood(zone, flow, a.left - z.left + a.width / 2, a.top - z.top + a.height / 2); }
   setTimeout(() => {
     busy = false; reveal = null; Engine.choose(S.game, side); S.game.turn = (S.game.turn || 0) + 1; clearVote(); clock();

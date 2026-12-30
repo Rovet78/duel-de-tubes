@@ -47,7 +47,7 @@ const Covers = (() => {
   const draw = (s, px) => { const i = id(s), p = P[i % P.length]; return `<svg class="cover" data-m="${md5(s)}" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${b(0, 0, 100, 100, p[1])}${M[i % M.length](rng(i * 7919), p[2], p[3], s[0])}${md5(s) ? image(md5(s), px) : ''}</svg>`; };
   const svg = s => draw(s, 500), mini = s => draw(s, 250); // mini : vignettes, quatre fois plus légères
   // Télécharge d'avance les pochettes des écrans suivants.
-  const warm = list => { if (!window.claude) list.forEach(s => { const m = md5(s); if (m) new Image().src = `https://cdn-images.dzcdn.net/images/cover/${m}/500x500-000000-80-0-0.jpg`; }); };
+  const warm = (list, px = 500) => { if (!window.claude) list.forEach(s => { const m = md5(s); if (m) new Image().src = `https://cdn-images.dzcdn.net/images/cover/${m}/${px}x${px}-000000-80-0-0.jpg`; }); };
   // Fond de l'écran : couleur tirée de la pochette. Deux fonds trop proches : le second prend l'autre couleur de sa pochette.
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));

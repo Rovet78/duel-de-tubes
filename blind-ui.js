@@ -191,7 +191,8 @@ const BlindUI = ctx => {
   const slot = (n, ok, v) => `<li class="${ok ? 'ok' : ''}"><span>${n}</span><b>${ok ? esc(v) : ''}</b></li>`;
   // Platine : construite une fois par chanson, puis seules ses classes changent, pour que le disque et le bras ne sautent jamais.
   const RING = 2 * Math.PI * 47;
-  const deck = (b, s) => `<div class="disc"><i></i>${b.clue ? `<div class="clue" data-clue>${Covers.svg(s)}</div>` : ''}<strong data-count></strong></div><svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="47" data-ring stroke-dasharray="${RING.toFixed(2)}"/></svg><svg class="arm" viewBox="0 0 100 100" aria-hidden="true"><g data-arm><path d="M95 8V44L90 60"/><path class="hd" d="M91.5 56L88.6 65"/></g><circle cx="95" cy="8" r="5.5"/></svg><div class="sleeve" data-sleeve></div>`;
+  const clue = (b, s) => b.clue ? `<div class="clue" data-clue>${Covers.svg(s)}${Covers.svg(s)}</div>` : '';
+  const deck = (b, s) => `<div class="disc"><i></i>${clue(b, s)}<strong data-count></strong></div><svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="47" data-ring stroke-dasharray="${RING.toFixed(2)}"/></svg><svg class="arm" viewBox="0 0 100 100" aria-hidden="true"><g data-arm><path class="sh" d="M96 11V46L91 63"/><path d="M95 8V44L90 60"/><path class="hd" d="M91.5 56L88.6 65"/></g><circle cx="95" cy="8" r="5.5"/></svg><div class="sleeve" data-sleeve></div>`;
   const stage = (b, s) => {
     const me = mine(b), open = b.phase === 'reveal' || master(b), end = b.n === b.total - 1, y = yearOf(s);
     return open ? `<h3${s[0].length > 28 || /\S{12,}/.test(s[0]) ? ' class="long"' : ''}>${esc(s[0])}</h3><p>${esc(s[1])}</p>${y ? `<p class="when">${y}</p>` : ''}${b.phase === 'reveal' ? verdict(b, me) : `<p class="vote">${b.phase === 'ready' ? 'Prépare-toi' : 'Visible par toi seulement'}</p>`}`
@@ -247,7 +248,14 @@ const BlindUI = ctx => {
   let moved = '';
   const scene = b => {
     const box = document.querySelector('[data-stage]'), s = secret(b) || ['', ''], open = b.phase === 'reveal' || master(b), key = b.uid + ':' + b.n, d = box.querySelector('[data-deck]');
-    if (d.dataset.key !== key) { d.dataset.key = key; d.innerHTML = deck(b, s); }
+    if (d.dataset.key !== key) {
+      d.dataset.key = key; const out = d.querySelector('[data-sleeve]');
+      if (!out) d.innerHTML = deck(b, s);
+      else { // chanson suivante : la platine reste en place, seule l'ancienne pochette s'en va
+        d.querySelector('.clue')?.remove(); d.querySelector('[data-count]').insertAdjacentHTML('beforebegin', clue(b, s)); out.insertAdjacentHTML('afterend', '<div class="sleeve" data-sleeve></div>'); out.removeAttribute('data-sleeve'); out.classList.add('gone');
+        if (Fx.calm() || !out.firstChild) out.remove(); else out.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-70%) rotate(-9deg)', opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)' }).finished.catch(() => {}).then(() => out.remove());
+      }
+    }
     // Pendant un buzz, la scène prend la couleur du joueur qui a la parole.
     const p = b.phase === 'buzz' ? b.players.findIndex(x => x.id === b.buzz) : -1, g = p < 0 ? Covers.ground(s) : `--g:${Fx.TINT[p % Fx.TINT.length]};--t:#18191b`; if (box.dataset.g !== g) { box.dataset.g = g; box.style.cssText = g; }
     box.className = `bstage is-${b.phase}${open ? ' open' : ''}`; put('[data-sleeve]', open ? Covers.svg(s) : ''); put('[data-info]', stage(b, s));
@@ -256,14 +264,18 @@ const BlindUI = ctx => {
     if (!document.querySelector('#bt')) return; const el = document.querySelector('[data-time]'), ring = document.querySelector('[data-ring]'), arm = document.querySelector('[data-arm]'), b = guest() ? live()?.bt : S().bt; if (!b) return;
     const left = b.phase === 'buzz' ? held : Math.max(0, due - now()), all = b.secs * 1000;
     const part = b.phase === 'ready' ? 1 : b.phase === 'reveal' ? 0 : left / all, hot = b.phase === 'play' && left < 5000;
-    if (el) { el.style.width = part * 100 + '%'; el.classList.toggle('hot', hot); }
+    if (el) { el.style.transform = `scaleX(${part.toFixed(4)})`; el.classList.toggle('hot', hot); }
     if (ring) ring.style.strokeDashoffset = (RING * (1 - part)).toFixed(1);
     // Le bras se pose, puis avance vers le centre comme sur un vrai disque.
-    if (arm) arm.style.transform = `rotate(${b.phase === 'play' || b.phase === 'buzz' ? (19 + 13 * (1 - part)).toFixed(1) : -5}deg)`;
+    // Un seul mouvement par étape : il descend, glisse d'un trait jusqu'à la fin, se fige pendant un buzz.
+    if (arm) {
+      const step = b.phase === 'buzz' ? 'hold' : b.phase !== 'play' ? 'up' : all - left < 750 ? 'down' : 'run', turn = 19 + 13 * (1 - part);
+      if (arm.dataset.step !== step) { arm.dataset.step = step; arm.style.transition = step === 'run' && !Fx.calm() ? `transform ${Math.round(left)}ms linear` : step === 'hold' ? 'transform .15s linear' : ''; arm.style.transform = `rotate(${step === 'up' ? -5 : step === 'run' && !Fx.calm() ? 32 : turn.toFixed(1)}deg)`; }
+    }
     document.querySelector('.bstage')?.classList.toggle('hot', hot);
     const c = document.querySelector('[data-count]'); if (c) { const v = b.phase === 'reveal' ? '' : String(Math.max(1, Math.ceil(left / 1000))); if (c.textContent !== v) { c.textContent = v; if (v && (b.phase === 'ready' || b.phase === 'play' && +v < 4)) Fx.sfx('tick'); } }
     document.querySelectorAll('[data-ans]').forEach(e => { const s = Math.ceil((due - now()) / 1000), v = s > 0 ? String(s) : 'Temps écoulé'; if (e.textContent !== v) { e.textContent = v; e.classList.toggle('over', s <= 0); Fx.sfx('tick'); } });
-    const k = document.querySelector('[data-clue]'); if (k && b.phase === 'play') { const p = 1 - left / (all / 2); k.style.opacity = p > 0 ? 1 : 0; k.style.setProperty('--b', (20 - 13 * Math.max(0, p)).toFixed(1) + 'px'); }
+    const k = document.querySelector('[data-clue]'); if (k && b.phase === 'play') { const p = 1 - left / (all / 2); k.style.opacity = p > 0 ? 1 : 0; k.lastElementChild.style.opacity = Math.max(0, p).toFixed(2); }
   };
 
   const end = b => {

@@ -18,7 +18,7 @@ const Fx = (() => {
     hide(); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
     const e = document.createElement('div'); e.className = 'splash' + (big ? ' big' : '');
     e.innerHTML = `${sides.map(([cover, ground]) => `<div class="half" style="${ground}">${cover}</div>`).join('')}<div class="band"><b></b><span></span></div>`;
-    e.querySelector('b').textContent = title; e.querySelector('.band span').textContent = sub; e.onclick = hide; box.append(e); off = setTimeout(hide, big ? 2300 : 1700);
+    e.querySelector('b').textContent = title; e.querySelector('.band span').textContent = sub; e.onclick = () => { e.style.pointerEvents = 'none'; e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: OUT, fill: 'forwards' }).finished.then(() => e.remove(), () => {}); }; box.append(e); off = setTimeout(hide, big ? 2300 : 1700);
   };
   const confetti = () => `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i * 53) % 900}ms;--c:${['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff4a1f', '#8fd6d2'][i % 6]};--s:${(i * 29) % 360}deg"></i>`).join('')}</div>`;
 
@@ -38,7 +38,7 @@ const Fx = (() => {
   // Nombres qui montent jusqu'à leur valeur.
   const rise = root => { if (calm()) return; root.querySelectorAll('[data-up]').forEach(e => { const n = +e.dataset.up, t0 = performance.now() + 250; const step = t => { if (!e.isConnected) return; const p = Math.min(1, Math.max(0, (t - t0) / 1000)); e.textContent = Math.round(n * (1 - (1 - p) ** 4)); if (p < 1) requestAnimationFrame(step); }; e.textContent = 0; requestAnimationFrame(step); setTimeout(() => { e.textContent = n; }, 1500); }); };
   // La couleur du gagnant envahit la zone depuis le point touché.
-  const flood = (zone, ground, x, y, ms = 460) => { const f = document.createElement('i'); f.className = 'flood'; f.style.cssText = ground; zone.append(f); f.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(zone.clientWidth, zone.clientHeight)}px at ${x}px ${y}px)` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.2,1)' }); return f; };
+  const flood = (zone, ground, x, y, ms = 460) => { const f = document.createElement('i'), big = Math.hypot(Math.max(x, zone.clientWidth - x), Math.max(y, zone.clientHeight - y)) / 100 + .1; f.className = 'flood'; f.style.cssText = `${ground};left:${x}px;top:${y}px;transform:scale(${big})`; zone.append(f); f.animate([{ transform: 'scale(.2)' }, { transform: `scale(${big})` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.2,1)' }); return f; };
 
   // ---- Démonstration de l'accueil : un vrai duel ou un vrai blind test qui se joue tout seul ----
   let show = 0;
