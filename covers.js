@@ -47,6 +47,9 @@ const Covers = (() => {
   if (window.claude) { const t = document.createElement('script'); t.src = 'pochettes.js'; t.async = true; document.head.append(t); }
   const draw = (s, px, wait) => { const i = id(s), p = P[i % P.length]; return `<svg class="cover${wait ? ' wait' : ''}" data-m="${md5(s)}" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${b(0, 0, 100, 100, p[1])}${M[i % M.length](rng(i * 7919), p[2], p[3], s[0])}${md5(s) && !wait ? image(md5(s), px) : ''}</svg>`; };
   const svg = s => draw(s, 500), mini = s => draw(s, 250); // mini : vignettes, quatre fois plus légères
+  // Révélation : la vraie pochette seule, jamais le dessin en attendant. Si elle ne vient pas, on la redemande ailleurs ; le dessin n'est que le dernier recours.
+  const real = s => { const m = md5(s); return !m || window.claude ? svg(s) : `<img class="cover" src="${link(m, 500)}" data-m="${m}" data-k="${esc(key(s))}" alt="" onerror="Covers_miss(this)">`; };
+  window.Covers_miss = e => { const m = e.dataset.m, n = e.dataset.n = +(e.dataset.n || 0) + 1, l = [link(m, 500).replace('cdn-images', 'cdns-images'), link(m, 250), link(m, 500) + '?r=' + Date.now()]; if (n <= l.length) return void setTimeout(() => { e.src = l[n - 1]; }, n > 2 ? 900 : 0); const s = SONGS.find(x => key(x) === e.dataset.k); if (s) e.outerHTML = svg(s).replace(/<image[^>]*>/, ''); };
   // Rayons de l'accueil : le dessin d'abord, la vraie pochette seulement quand on s'en approche. Elle arrive en fondu.
   const have = new Set(), lazy = s => { const m = md5(s); return draw(s, 250, !!m && !window.claude && !have.has(m)); };
   const fill = root => root.querySelectorAll('svg.wait').forEach(e => {
@@ -89,5 +92,5 @@ const Covers = (() => {
   let step = 0;
   const WAVES = [(x, y) => x + y, (x, y) => x - y + 4, x => x, (x, y) => y, (x, y) => (x > 0 && x < 3 && y > 0 && y < 3 ? 0 : 2) + (x + y) % 2, (x, y) => (x * 7 + y * 11 + (x * y) % 3) % 4];
   const sway = el => { step++; const f = WAVES[Math.floor(step / 8) % WAVES.length]; [...el?.children || []].forEach((e, i) => { if (f(i % SIDE, Math.floor(i / SIDE)) % 4 !== step % 4) return; const v = e.firstChild; v.dataset.r = +v.dataset.r + 1; v.style.transform = `rotate(${v.dataset.r * 90}deg)`; }); };
-  return { tiles, sway, pair, svg, mini, lazy, fill, watch, warm, md5, ground, grounds, gap };
+  return { tiles, sway, pair, real, svg, mini, lazy, fill, watch, warm, md5, ground, grounds, gap };
 })();

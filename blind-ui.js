@@ -36,7 +36,7 @@ const BlindUI = ctx => {
     const key = b.uid + ':' + b.n;
     if (key !== cur) {
       cur = key; late = b.phase === 'play'; tries = []; buzz = first = null; paused = false; near = ''; from = 0; loaded = failed = blocked = lost = false; copied = '';
-      if (wants) snd.pause(); wants = false; if (guest() && BYID.has(b.song)) Covers.warm([BYID.get(b.song)]); // pochette prête : elle s'affiche en même temps que chez l'hôte
+      if (wants) snd.pause(); wants = false; { const x = secret(b); if (x) Covers.warm([x]); } // pochette prête : elle s'affiche en même temps que chez l'hôte
       if (!b.id) { loaded = true; return; }
       Player.clip(b.id).then(u => { if (cur !== key) return; snd.src = u; snd.load(); loaded = true; const p = state(); if (p && plays(p)) { wants = true; start(); } }).catch(() => { if (cur !== key) return; failed = true; if (guest()) setTimeout(() => { if (cur === key) { cur = ''; sync(state()); } }, 2000); });
       return;
@@ -275,13 +275,13 @@ const BlindUI = ctx => {
     if (b.solo || (me && me.gain)) return `<p class="gain">${me.gain ? '+' + me.gain : 'Raté'}${me.fire ? '<span>En feu, série de ' + me.streak + '</span>' : me.quick ? '<span>Le plus rapide</span>' : ''}</p>`;
     return `<p class="vote">${q ? `${esc(q.name)} a été le plus rapide.` : b.players.some(p => p.t || p.a) ? (full.length ? 'Bien joué.' : 'Trouvée à moitié.') : 'Personne n’a trouvé.'}</p>`;
   };
-  // Le buzzer dessiné : un dôme qui s'enfonce dans son socle.
-  const BUZZER = '<svg viewBox="0 0 120 92" aria-hidden="true"><g class="dome"><path d="M22 72V58a38 38 0 0 1 76 0v14z"/><path class="shine" d="M36 54a25 25 0 0 1 17-20"/></g><rect class="base" x="8" y="62" width="104" height="24" rx="12"/></svg>';
+  // Le buzzer, vu de dessus : un gros bouton rond posé dans son socle.
+  const BUZZER = t => `<span class="cap">${t}</span>`;
   const entry = b => {
     const me = mine(b);
     if (b.mode === 'write') return `<form id="bta" autocomplete="off"><label for="btq" class="sr">Titre ou artiste</label><div class="inline"><input type="text" id="btq" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="Titre ou artiste"><button class="go">OK</button></div><p class="fb" data-fb role="status"></p></form>`;
     if (!master(b) && b.voice) return '<p class="aloud">Dis ta réponse à voix haute</p>';
-    const bz = `<button class="buzz" data-do="btbuzz" aria-label="Buzzer">${BUZZER}<span data-buzz></span></button>`;
+    const bz = `<button class="buzz" data-do="btbuzz" aria-label="Buzzer">${BUZZER('<span data-buzz></span>')}</button>`;
     if (!master(b)) return bz;
     if (b.play && !b.voice) return bz + '<div data-master></div>';
     return '<div data-master></div>';
@@ -307,7 +307,7 @@ const BlindUI = ctx => {
   const view = () => {
     const b = state(); if (!b) return '';
     if (b.phase === 'end') return end(b);
-    return `<div id="bt"${b.mode === 'gm' && master(b) ? ' class="tv"' : ''}><div class="bar"><button data-do="${guest() ? 'quit' : 'btquit'}">${ctx.armed() === 'btquit' ? 'Sûr ?' : 'Quitter'}</button><div><b>Chanson <span data-n></span> sur ${b.total}</b><span class="mute">${esc(b.name)}</span></div><div class="act" data-side></div></div><div class="trail" data-trail aria-hidden="true"></div>${sees(b) ? '<div class="prog"><i data-time></i></div>' : ''}
+    return `<div id="bt" class="${master(b) ? 'tv ' : ''}${b.mode === 'gm' && !b.voice && !sees(b) ? 'live' : ''}"><div class="bar"><button data-do="${guest() ? 'quit' : 'btquit'}">${ctx.armed() === 'btquit' ? 'Sûr ?' : 'Quitter'}</button><div><b>Chanson <span data-n></span> sur ${b.total}</b><span class="mute">${esc(b.name)}</span></div><div class="act" data-side></div></div><div class="trail" data-trail aria-hidden="true"></div>${sees(b) ? '<div class="prog"><i data-time></i></div>' : ''}
     <div class="round"><div class="bstage" data-stage>${WAVE}<div class="deck" data-deck></div><div class="info" data-info></div></div><div class="entry${b.play && master(b) && !b.voice ? ' even' : ''}">${entry(b)}</div>${b.mode === 'gm' && !b.voice && !sees(b) ? '<div class="floor" data-floor hidden></div>' : ''}</div><button class="go wide" data-do="btsound" data-blocked hidden>Lancer le son</button><ul class="board" data-board></ul>${b.solo ? '<div class="crate" data-crate></div>' : Fx.dock()}</div>`;
   };
   // Seul : le bac à disques, les pochettes déjà passées, la dernière devant. Les ratées restent pâles.
@@ -328,11 +328,14 @@ const BlindUI = ctx => {
     const f = document.querySelector('[data-floor]'); if (!f) return; const on = !!who && (sure || who !== my), said = b.phase === 'buzz';
     if (on) {
       const mineNow = who === my, word = mineNow ? 'À\u00a0toi\u00a0!' : b.players.find(p => p.id === who)?.name || '';
-      put('[data-floor]', `<div role="status"><p class="big" style="--n:${Math.max(6, word.length)}">${esc(word)}</p>${mineNow ? '' : '<p class="has">a la parole</p>'}</div>${said && b.ans ? '<strong class="ans" data-ans></strong>' : ''}<p class="say">${master(b) ? (mineNow ? 'Réponds à voix haute, puis note-toi' : 'La réponse est-elle bonne ?') : mineNow ? 'Dis ta réponse à voix haute' : 'Ton buzzer est bloqué'}</p>${mineNow && !master(b) ? `<span class="lit">${BUZZER}</span>` : ''}${master(b) && said ? '<div class="judge"><button data-do="btjudge" data-k="t">Le titre</button><button data-do="btjudge" data-k="a">L’artiste</button><button class="best" data-do="btjudge" data-k="ta">Les deux</button><button data-do="btjudge" data-k="no">Raté</button></div><button class="peek" data-do="btshow">Pas sûr ? Voir la réponse d’abord</button>' : ''}`);
+      put('[data-floor]', `<div role="status"><p class="big" style="--n:${Math.max(6, word.length)}">${esc(word)}</p>${mineNow ? '' : '<p class="has">a la parole</p>'}</div>${said && b.ans ? '<strong class="ans" data-ans></strong>' : ''}<p class="say">${master(b) ? (mineNow ? 'Réponds à voix haute, puis note-toi' : 'La réponse est-elle bonne ?') : mineNow ? 'Dis ta réponse à voix haute' : 'Ton buzzer est bloqué'}</p>${mineNow && !master(b) ? `<span class="lit" aria-hidden="true">${BUZZER('')}</span>` : ''}${master(b) && said ? '<div class="judge"><button data-do="btjudge" data-k="t">Le titre</button><button data-do="btjudge" data-k="a">L’artiste</button><button class="best" data-do="btjudge" data-k="ta">Les deux</button><button data-do="btjudge" data-k="no">Raté</button></div><button class="peek" data-do="btshow">Pas sûr ? Voir la réponse d’abord</button>' : ''}`);
       f.className = 'floor ' + (mineNow ? 'yes' : 'no') + (master(b) ? ' chief' : '');
     }
     else put('[data-floor]', ''); // vidé : son compte à rebours ne doit plus sonner
     if (f.hidden === on) f.hidden = !on;
+    // Musique en plein écran tant que personne n'a buzzé ; les scores viennent avec le buzz, puis avec la réponse. L'hôte garde la liste s'il doit y toucher un joueur sans téléphone.
+    const c = document.querySelector('#bt').classList; c.toggle('yes', on && who === my); c.toggle('no', on && who !== my);
+    c.toggle('quiet', !on && b.phase !== 'reveal' && !(master(b) && b.players.some(p => p.local)));
   };
   const patch = () => {
     const b = state(); if (!b || !document.querySelector('#bt') || b.phase === 'end') return;
@@ -358,8 +361,8 @@ const BlindUI = ctx => {
       }
     }
     // Pendant un buzz : vert chez celui qui parle, rouge chez les autres. L'arbitre voit la couleur du joueur.
-    const p = b.phase === 'buzz' ? b.players.findIndex(x => x.id === b.buzz) : -1, g = p < 0 ? Covers.ground(s) : sees(b) ? `--g:${Fx.TINT[p % Fx.TINT.length]};--t:#18191b` : b.buzz === S().me.id ? '--g:var(--yes);--t:#fff' : '--g:var(--no);--t:#fff'; if (box.dataset.g !== g) { box.dataset.g = g; box.style.cssText = g; }
-    box.className = `bstage is-${b.phase}${open ? ' open' : ''}${b.over ? ' over' : ''}`; put('[data-sleeve]', open ? Covers.svg(s) : ''); put('[data-info]', stage(b, s));
+    const p = b.phase === 'buzz' ? b.players.findIndex(x => x.id === b.buzz) : -1, g = p < 0 ? Covers.ground(s) : sees(b) ? `--g:${Fx.TINT[p % Fx.TINT.length]};--t:#18191b` : b.buzz === S().me.id ? '--g:var(--yes);--t:#fff' : '--g:var(--no);--t:#fff'; if (box.dataset.g !== g) { box.dataset.g = g; document.documentElement.style.setProperty('--song', g.match(/--g:([^;]+)/)[1]); }
+    box.className = `bstage is-${b.phase}${open ? ' open' : ''}${b.over ? ' over' : ''}`; put('[data-sleeve]', open ? Covers.real(s) : ''); put('[data-info]', stage(b, s));
   };
   const tick = () => {
     if (!document.querySelector('#bt')) return; const el = document.querySelector('[data-time]'), ring = document.querySelector('[data-ring]'), b = guest() ? live()?.bt : S().bt; if (!b) return;
