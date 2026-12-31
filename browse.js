@@ -11,10 +11,10 @@ const Browse = ({ S, esc, save, card }) => {
   const at = y => years.indexOf(y), last = years.length - 1, clamp = v => Math.min(last, Math.max(0, v));
   const now = () => (years.includes(S().year) ? S().year : years[Math.floor(Math.random() * years.length)]);
   // Une chanson en couverture par année, jamais la même pochette que l'année d'avant.
-  const lead = new Map(), front = y => { if (!lead.has(y)) { const l = face('y ' + y), near = [y - 1, y + 1].map(v => lead.has(v) && Covers.md5(lead.get(v))); lead.set(y, l.find(s => !near.includes(Covers.md5(s))) || l[0]); } return lead.get(y); };
+  const lead = new Map(), front = y => { if (!lead.has(y)) { const f = face('y ' + y), own = f.filter(s => s[3] === y), l = own.length ? own : f, near = [y - 1, y + 1].map(v => lead.has(v) && Covers.md5(lead.get(v))); lead.set(y, l.find(s => !near.includes(Covers.md5(s))) || l[0]); } return lead.get(y); };
   // Avant la première année et après la dernière : d'autres chansons de cette année, pour un éventail toujours complet.
   const song = i => { const y = years[clamp(i)], over = Math.abs(i - clamp(i)); if (!over) return front(y); const seen = new Set([Covers.md5(front(y))]); return LIBRARY['y ' + y].filter(s => !seen.has(Covers.md5(s)) && seen.add(Covers.md5(s)))[over - 1]; };
-  const cap = y => `<b class="sr">${y}</b>${LIBRARY['y ' + y].length} chansons, dont ${esc(front(y)[0])}`;
+  const cap = y => { const { span } = OF.get('y ' + y), l = LIBRARY['y ' + y]; return `<b class="sr">${y}</b>${l.length} tubes${span ? ` de ${y - span} à ${y + span}` : ''}, dont ${esc(front(y)[0])}`; };
   // Compteur : le chiffre des unités roule, il entraîne les autres au passage de 9 à 0.
   const roll = p => { const n = years[0] + Math.floor(p), f = p - Math.floor(p), e = Math.min(1, Math.max(0, (f - .12) / .76)), go = e * e * (3 - 2 * e); return [1000, 100, 10, 1].map(u => Math.floor(n / u) % 10 + (n % u === u - 1 ? go : 0)); };
   const turn = v => `translateY(${-v / 11 * 100}%)`;

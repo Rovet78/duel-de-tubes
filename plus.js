@@ -60,14 +60,15 @@ const Fx = (() => {
         }
       })();
     } else {
-      el.innerHTML = `<span class="spot">${disc()}</span><span class="say"><span><small>Titre</small><b></b></span><span><small>Artiste</small><b></b></span></span>`;
-      const [t, a] = el.querySelectorAll('.say>span'), spot = el.querySelector('.spot');
+      el.innerHTML = `<span class="spot"></span><span class="say"><span><small>Titre</small><b></b></span><span><small>Artiste</small><b></b></span></span>`;
+      const [t, a] = el.querySelectorAll('.say>span'), spot = el.querySelector('.spot'); let sway = 0;
       const type = async (box, text) => { const b = box.querySelector('b'); if (halt) b.textContent = text; else for (let i = 1; i <= text.length; i++) { if (!alive()) return; b.textContent = text.slice(0, i); await wait(42); } box.classList.add('ok'); };
       (async () => {
         for (;;) {
-          const s = next(); if (s[0].length > 18 || s[1].length > 18) continue; el.style.cssText = Covers.ground(s); [t, a].forEach(x => { x.classList.remove('ok'); x.querySelector('b').textContent = ''; }); spot.querySelector('svg')?.remove();
+          const s = next(); if (s[0].length > 18 || s[1].length > 18) continue; el.style.cssText = Covers.ground(s); [t, a].forEach(x => { x.classList.remove('ok'); x.querySelector('b').textContent = ''; }); 
+            spot.innerHTML = `<span class="poster">${Covers.svg(s)}<span class="tiles">${Covers.tiles(s)}</span></span>`; const wall = spot.querySelector('.tiles'); clearInterval(sway); if (!calm()) sway = setInterval(() => { if (!alive()) clearInterval(sway); else if (!halt && !document.hidden) Covers.sway(wall); }, 520);
           if (!halt && !await idle(1300)) return; await type(t, s[0]); if (!halt && !await idle(350)) return; await type(a, s[1]);
-          spot.insertAdjacentHTML('beforeend', Covers.svg(s)); if (!calm()) spot.lastChild.animate([{ transform: 'perspective(600px) rotateY(80deg) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: OUT });
+          clearInterval(sway); spot.firstChild.classList.add('bare');
           if (!await idle(1900)) return;
         }
       })();
@@ -80,12 +81,15 @@ const Fx = (() => {
   document.addEventListener('click', () => { if (!on) return; try { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch {} }, true);
   // [fréquence, départ, durée, forme, volume]
   const SOUND = {
-    good: [[660, 0, .12, 'triangle', .22], [990, .09, .22, 'triangle', .22]], bad: [[196, 0, .14, 'triangle', .2], [147, .1, .2, 'triangle', .2]], buzz: [[155, 0, .34, 'square', .13], [158, 0, .34, 'sawtooth', .1]],
+    good: [[660, 0, .12, 'triangle', .22], [990, .09, .22, 'triangle', .22]], bad: [[196, 0, .14, 'triangle', .2], [147, .1, .2, 'triangle', .2]], 
+    // Un son de buzz par joueur, pour savoir qui a buzzé sans regarder. Sixième valeur : la note glisse jusque-là.
+    bz0: [[430, 0, .13, 'sine', .5, 1050], [1050, .11, .16, 'sine', .3]], bz1: [[1319, 0, .5, 'sine', .34], [2637, 0, .28, 'sine', .12], [1760, .1, .55, 'sine', .3]], bz2: [[392, 0, .12, 'square', .12], [494, 0, .12, 'square', .12], [392, .16, .2, 'square', .12], [494, .16, .2, 'square', .12]], bz3: [[170, 0, .34, 'triangle', .5, 560], [560, .2, .2, 'sine', .22, 300]],
+    bz4: [[1500, 0, .26, 'sawtooth', .13, 240]], bz5: [[784, 0, .16, 'triangle', .34], [988, .07, .16, 'triangle', .34], [1319, .14, .34, 'triangle', .34]], bz6: [[1250, 0, .1, 'sine', .42, 520], [820, .11, .14, 'sine', .42, 1650]], bz7: [[523, 0, .11, 'sawtooth', .13], [659, .1, .11, 'sawtooth', .13], [784, .2, .32, 'sawtooth', .15]],
     tick: [[880, 0, .06, 'sine', .12]], notch: [[1900, 0, .018, 'triangle', .035]], hit: [[98, 0, .3, 'sine', .4], [523, .02, .16, 'triangle', .12]], win: [[523, 0, .16, 'triangle', .2], [659, .12, .16, 'triangle', .2], [784, .24, .16, 'triangle', .2], [1047, .36, .5, 'triangle', .24]]
   };
   const sfx = name => {
     if (!on || ctx?.state !== 'running') return; const t = ctx.currentTime;
-    for (const [f, at, d, type, v] of SOUND[name]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + .008); g.gain.exponentialRampToValueAtTime(.0008, t + at + d); o.connect(g).connect(ctx.destination); o.start(t + at); o.stop(t + at + d + .02); }
+    for (const [f, at, d, type, v, to] of SOUND[name]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at); if (to) o.frequency.exponentialRampToValueAtTime(to, t + at + d); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + .008); g.gain.exponentialRampToValueAtTime(.0008, t + at + d); o.connect(g).connect(ctx.destination); o.start(t + at); o.stop(t + at + d + .02); }
   };
 
   // ---- L'écran reste allumé pendant une partie (sinon le téléphone de l'hôte se met en veille et coupe tout le monde) ----

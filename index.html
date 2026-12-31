@@ -41,7 +41,7 @@ button:active,.btn:active{transform:scale(.97)}button:disabled{opacity:.4;cursor
 /* démonstration : un duel ou un blind test se joue tout seul */
 .demo{display:grid;grid-template-columns:1fr 1fr;width:100%;height:clamp(196px,54vw,300px);border-radius:28px;overflow:hidden;position:relative;padding:0;background:var(--g,var(--soft))!important;color:var(--t);transition:background .5s,transform .16s var(--out);isolation:isolate;gap:0}
 .demo .hf{height:100%;display:grid;place-items:center;background:var(--g);position:relative}.demo .hf .cover,.demo .spot{width:min(36vw,190px);height:auto;aspect-ratio:1;border-radius:16px;box-shadow:0 14px 30px -10px #18191b8c}.demo .hf.top{z-index:2;background:none}.demo .hf.in{background:var(--g);z-index:3}
-.demo[data-demo=blind]{grid-template-columns:auto 1fr;padding:0 18px;gap:18px}.demo .spot{position:relative;box-shadow:none}.demo .spot .cover{position:absolute;inset:0;border-radius:16px;box-shadow:0 14px 30px -10px #18191b8c}
+.demo[data-demo=blind]{grid-template-columns:auto 1fr;padding:0 18px;gap:18px}.demo .spot{position:relative;box-shadow:none}.demo .spot .poster{inset:0;border-radius:16px}.demo .spot .cover{position:absolute;inset:0;width:100%;border-radius:0;box-shadow:none}.poster.bare .tiles i{opacity:0;transform:scale(.4) rotate(45deg);transition-delay:calc(var(--n)*45ms)}
 .say{display:grid;gap:10px;text-align:left}.say>span{border:2.5px dashed color-mix(in srgb,var(--t) 50%,transparent);border-radius:14px;padding:9px 13px;min-height:64px;line-height:1.25;transition:background .2s,color .2s}.say small{display:block;font-size:14px;font-weight:500}.say b{font-size:17px;overflow-wrap:anywhere}.say .ok{background:var(--t);color:var(--g);border:2.5px solid var(--t)}
 @keyframes in{from{opacity:0;scale:.6}}
 .resume{background:var(--soft);border-radius:var(--r);padding:12px;display:grid;grid-template-columns:112px 1fr;gap:14px;align-items:center;margin-bottom:44px}
@@ -201,18 +201,18 @@ fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:600;padding:0;mar
 #bt .act{flex:none}#bt .bar>.act{min-width:92px;text-align:right}#bt .gap{display:block;width:92px}
 #bt .prog i{transform-origin:0 50%;transition:transform .12s linear}.prog i.hot{background:#e3122d}
 .bstage{background:var(--g);color:var(--t);display:grid;grid-template-columns:min(43vw,230px) 1fr;gap:18px;align-items:center;min-height:calc(min(43vw,230px) + 68px);padding:20px max(16px,50% - 345px);transition:background .5s,color .3s;overflow:hidden}
-.deck{position:relative;aspect-ratio:1}.deck .disc{position:absolute;inset:7%;width:auto;transition:transform .7s var(--io)}.deck .disc i{animation:spin 2.4s linear infinite paused}.bstage:is(.is-play,.is-reveal) .disc i{animation-play-state:running}
-.deck .disc strong{width:40%;font-size:clamp(28px,9vw,46px);z-index:2;background:none;font-variant-numeric:tabular-nums}.deck .disc i{background:radial-gradient(circle at 50% 24%,#ffffffd0 0 2.4%,#0000 2.8%),radial-gradient(circle,var(--go) 0 42%,#0000 42.4%)}.bstage.is-reveal .disc strong{opacity:0}
-.ring{position:absolute;inset:0;width:100%;rotate:-90deg;transition:opacity .25s}.ring circle{fill:none;stroke:var(--t);stroke-width:3.2;opacity:.2}.ring [data-ring]{opacity:1;stroke-linecap:round;transition:stroke-dashoffset .12s linear,stroke .3s}
-.bstage.hot .deck .disc strong{animation:beat 1s var(--out) infinite}@keyframes beat{0%{transform:scale(1.28)}45%{transform:none}}
-.arm{position:absolute;inset:0;overflow:visible;transition:opacity .25s}.arm g{transform-origin:95px 8px;transition:transform .7s var(--io)}.arm path{fill:none;stroke:#e9ebee;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.arm .sh{stroke:#18191b;opacity:.28}.arm .hd{stroke-width:6;stroke:#fff}.arm circle{fill:#e9ebee;stroke:#18191b;stroke-width:2.5}
-.sleeve{position:absolute;left:0;top:8%;width:84%;aspect-ratio:1;border-radius:14px;overflow:hidden;opacity:0;pointer-events:none}.bstage.open .sleeve:not(.gone){opacity:1;box-shadow:0 14px 30px -10px #18191b99;animation:sleeve .62s var(--out)}@keyframes sleeve{from{opacity:0;transform:perspective(700px) rotateY(-72deg) scale(.92)}}
-.bstage.open :is(.ring,.arm,.clue){opacity:0!important}.bstage.open .disc{transform:translateX(17%) scale(.88)}
+.deck{position:relative;aspect-ratio:1}.deck .disc{position:absolute;inset:9%;width:auto;opacity:0;transition:transform .7s var(--io),opacity .2s}.deck .disc i{animation:spin 2.4s linear infinite paused}.bstage.is-reveal .disc i{animation-play-state:running}
+.poster{position:absolute;inset:6.5%;border-radius:19%;overflow:hidden;box-shadow:0 14px 30px -12px #18191b80;transition:transform .5s var(--io),border-radius .5s var(--io)}.tiles{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr)}.tiles i{position:relative;overflow:hidden;background:var(--b);box-shadow:0 0 0 .5px var(--b);transition:transform .42s var(--io),opacity .3s;animation:lay .42s calc(var(--n)*45ms) var(--out) backwards}.tiles svg{position:absolute;inset:0;width:100%;height:100%;transition:transform .5s var(--io)}.tiles .off{opacity:0;transform:scale(.4) rotate(45deg)}@keyframes lay{from{opacity:0;transform:scale(.5) rotate(-30deg)}}
+.ring{position:absolute;inset:0;width:100%;overflow:visible;transition:opacity .25s}.ring rect{fill:none;stroke:var(--t);stroke-width:2.8;opacity:.2}.ring [data-ring]{opacity:1;stroke-linecap:round;transition:stroke-dashoffset .12s linear,stroke .3s}
+.num{position:absolute;z-index:3;left:50%;top:50%;width:46%;aspect-ratio:1;margin:-23% 0 0 -23%;border-radius:50%;display:grid;place-items:center;background:var(--go);color:#18191b;font:800 clamp(32px,10vw,54px)/1 Anybody,sans-serif;font-variant-numeric:tabular-nums;transition:transform .5s var(--io),opacity .2s}.bstage:is(.is-play,.is-buzz) .num{transform:translate(82%,82%) scale(.6)}.bstage.open .num{opacity:0}.bstage.hot .num{animation:beat 1s var(--out) infinite}@keyframes beat{0%{transform:translate(82%,82%) scale(.78)}45%{transform:translate(82%,82%) scale(.6)}}
+.entry.even{min-height:calc(min(54vw,230px) + 54px);display:grid;align-content:center}.entry.even:is([data-ph=buzz],[data-ph=reveal]) .buzz{display:none}.entry.even .who b{flex:1}
+.sleeve{position:absolute;inset:0;opacity:0}.sleeve .cover{display:block;width:100%;height:100%}.bstage.open .sleeve{opacity:1}.gone .sleeve{opacity:1!important}.gone .tiles,.gone .clue{display:none}.poster.gone{border-radius:9%}.bstage.open .poster:not(.gone){transform:translateX(-8%) scale(.86);border-radius:9%}.bstage.open .poster:not(.gone) .tiles i{opacity:0;transform:scale(.4) rotate(45deg);transition-delay:calc(var(--n)*38ms)}
+.bstage.open .ring{opacity:0}.bstage.open .disc{opacity:1;transform:translateX(19%) scale(.94);transition-delay:.22s,.22s}
 .when{font:800 clamp(30px,9.5vw,44px)/1 Anybody,sans-serif;font-stretch:125%;letter-spacing:-.04em;margin-top:10px!important;font-variant-numeric:tabular-nums}.bstage.is-reveal .when{animation:when .55s .14s var(--out) backwards}@keyframes when{from{clip-path:inset(0 100% 0 0);transform:translateX(-14px)}to{clip-path:inset(0 -4% 0 0)}}
 .bstage.is-reveal .info :is(h3,h3+p){animation:up .4s var(--out) backwards}.bstage.is-reveal .info h3+p{animation-delay:.06s}
 /* vinyle : il tourne quand la musique joue */
 .disc{position:relative;width:100%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle,#141517 0 2px,#24262a 2.5px 4px);box-shadow:0 0 0 1.5px #ffffff2e,0 12px 26px -8px #18191b80}.art .disc{box-shadow:0 0 0 1.5px #ffffff2e inset}.disc i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 50% 24%,#ffffffd0 0 2.4%,#0000 2.8%),radial-gradient(circle,#18191b 0 4%,var(--go) 4.4% 35%,#0000 35.4%)}.disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 25deg,#fff0 0 8%,#ffffff38 12%,#fff0 17% 56%,#ffffff2b 62%,#fff0 68%)}.disc strong{position:relative;z-index:1;font:800 54px/1 Anybody,sans-serif;color:#18191b;background:var(--go);border-radius:50%;width:46%;aspect-ratio:1;display:grid;place-items:center}.demo .disc i{animation:spin 2.4s linear infinite}.king .disc i{animation:spin 2.4s linear infinite paused}.king:has(.play[data-on=playing]) .disc i{animation-play-state:running}.halt .disc i{animation-play-state:paused}
-.clue{position:absolute;inset:0;z-index:1;border-radius:50%;overflow:hidden;opacity:0;transition:opacity 1s;-webkit-mask:radial-gradient(circle,#0000 21%,#000 21.6%);mask:radial-gradient(circle,#0000 21%,#000 21.6%)}.clue .cover{position:absolute;inset:0;width:100%;height:100%;filter:blur(20px);transform:scale(1.25)}.clue .cover+.cover{filter:blur(7px);opacity:0;transition:opacity .2s linear}
+.clue{position:absolute;inset:0;overflow:hidden;opacity:0}.hint .clue{opacity:1}.clue .cover{position:absolute;inset:0;width:100%;height:100%;filter:blur(7px);transform:scale(1.12)}
 .slots{list-style:none;margin:0;padding:0;display:grid;gap:10px}.slots li{border:2.5px dashed color-mix(in srgb,var(--t) 50%,transparent);border-radius:14px;padding:9px 13px;min-height:62px;line-height:1.25}.slots span{display:block;font-size:14px;font-weight:500}.slots b{font-size:17px;overflow-wrap:anywhere}.slots .ok{border:2.5px solid var(--t);background:var(--t);color:var(--g);animation:pop .35s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{from{scale:.88}}
 .gain{font:800 34px/1 Anybody,sans-serif;margin-top:10px!important;animation:pop .4s .3s cubic-bezier(.3,1.6,.5,1) backwards}.gain span{display:block;font:600 15px/1.3 Onest,sans-serif;margin-top:6px}
 .entry{padding:14px 16px 4px;width:100%;max-width:720px;margin-inline:auto}#bta{max-width:none;gap:0}#btq{min-height:56px;font-size:18px;border-radius:16px}#bta .go{min-width:64px;min-height:56px;border-radius:16px}.fb{min-height:24px;margin-top:8px;font-weight:600;font-size:15px}
@@ -280,17 +280,17 @@ const HERO = (blind, more = '') => `<header class="hero"><div><h1>${blind ? 'Bli
 const LUCKY = '<button class="lucky" data-do="surprise"><b>Partie surprise</b><span>Un thème au hasard, et c’est parti</span></button>';
 try { const s = JSON.parse(localStorage.getItem('duel-de-tubes') || '{}'); if (['home', 'join', 'create', undefined].includes(s.view) && !s.room && location.hash.length < 7) { const b = s.tab === 'blind' && !window.claude; document.getElementById('app').innerHTML = `<div class="wrap">${TABS(b)}${HERO(b, LUCKY)}</div>`; document.getElementById('app').className = 'early'; } } catch {}
 </script>
-<script src="data.js?v=7c22b33a"></script>
+<script src="data.js?v=7e333840"></script>
 <script src="deezer.js?v=bfcab134"></script>
-<script src="library.js?v=460ca918"></script>
-<script src="covers.js?v=dc1fd0a8"></script>
+<script src="library.js?v=fd762bc5"></script>
+<script src="covers.js?v=77223c8e"></script>
 <script src="engine.js?v=581a8a24"></script>
 <script src="blind.js?v=ec3e2e63"></script>
-<script src="blind-ui.js?v=06e8431f"></script>
-<script src="browse.js?v=53cb1c36"></script>
+<script src="blind-ui.js?v=b2aff76a"></script>
+<script src="browse.js?v=38e90773"></script>
 <script src="room.js?v=49cff39b"></script>
-<script src="plus.js?v=6c6d6d1c"></script>
+<script src="plus.js?v=ab370059"></script>
 <script src="player.js?v=aeb7da7c"></script>
-<script src="app.js?v=b530547a"></script>
+<script src="app.js?v=db09de7f"></script>
 <script>if ('serviceWorker' in navigator && !window.claude && (location.protocol === 'https:' || location.search === '?sw')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body></html>

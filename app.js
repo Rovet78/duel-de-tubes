@@ -86,7 +86,7 @@ const views = {
     <section><h2>Créer ma liste</h2><form id="make"><div><label for="lname">Nom</label><input type="text" id="lname" maxlength="60" placeholder="Rap français" value="${esc(S.draft.name)}"></div>
     <div><label for="ltext">Un titre par ligne, puis un tiret et l’artiste</label><textarea id="ltext" placeholder="Bande organisée - 13 Organisé">${esc(S.draft.text)}</textarea><p class="mute" id="count" aria-live="polite"></p></div><button>Enregistrer la liste</button></form></section>
     ${S.champs.length ? `<section><h2>Mes champions</h2><ul class="rail cups">${S.champs.map(c => `<li><span class="cup">${Covers.lazy([c.title, c.artist])}</span><b>${esc(c.title)}</b><span>${esc(c.artist)}</span><span class="mute">${esc(c.list)}, ${esc(c.date)}</span></li>`).join('')}</ul></section>` : ''}
-    <p class="mute">Bibliothèque : ${SONGS.length} chansons tirées des tops annuels Billboard et SNEP, des numéros 1 en France et au Royaume-Uni, et d’une sélection maison. Classements : tops annuels de Media Traffic (monde) et du SNEP (France). Avant 2010, ils mesurent surtout les ventes et la radio.${window.claude ? '' : ' Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.'}</p>${foot()}<div class="stick pickbar" data-duelbar>${duelBar()}</div></div>`;
+    <p class="mute">Bibliothèque : ${SONGS.length.toLocaleString('fr-FR')} très gros tubes, choisis selon leur présence dans des milliers de playlists publiques, les singles de diamant du SNEP et les titres les plus écoutés de Spotify. Classements : tops annuels de Media Traffic (monde) et du SNEP (France) ; les titres oubliés depuis ont laissé la place à de plus gros tubes de la même période.${window.claude ? '' : ' Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.'}</p>${foot()}<div class="stick pickbar" data-duelbar>${duelBar()}</div></div>`;
   },
   setup() {
     const s = S.setup, n = s.songs.length, count = size(s), byes = 2 ** Math.ceil(Math.log2(Math.max(2, count))) - count;
@@ -498,8 +498,9 @@ const BR = Browse({ S: () => S, esc, save, card });
 const BT = BlindUI({ BR, S: () => S, esc, text, people, guest, live: () => live, save, go, render, tell, hello, ticket, peopleList, stateText, openRoom, closeRoom: () => closeRoom(), arm, armed: () => armed, avatar: face1, salon, seg, pickBar, fillBar, card, foot, site, heardCover });
 Object.assign(acts, BT.acts);
 app.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) acts[b.dataset.do](b); });
-// Clavier, sur ordinateur : une flèche choisit, espace écoute les deux.
+// Clavier, sur ordinateur : une flèche choisit, espace écoute les deux. Dans les buzzers, espace buzze.
 addEventListener('keydown', e => {
+  const bz = e.key === ' ' && !e.repeat && !/^(INPUT|TEXTAREA|BUTTON)$/.test(e.target.tagName) && document.querySelector('.buzz:not(:disabled)'); if (bz) { e.preventDefault(); return bz.click(); }
   if (app.dataset.view !== 'duel' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = { ArrowLeft: 0, ArrowUp: 0, ArrowRight: 1, ArrowDown: 1 }[e.key];
   if (k !== undefined) { e.preventDefault(); document.querySelector(`.pick[data-k="${k}"]`)?.click(); } else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); document.querySelector('button.vs')?.click(); }

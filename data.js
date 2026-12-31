@@ -1,76 +1,76 @@
 // Top 32 par période, dans l'ordre du classement. Méthode et sources : PLAN.md.
 const TOPS = [
-{id:'fr-2000',zone:'fr',years:'2000 à 2004',raw:`La musique|Star Academy
+{id:'fr-2000',zone:'fr',years:'2000 à 2004',raw:`Dernière danse|Kyo
 The Ketchup Song|Las Ketchup
-Ces soirées-là|Yannick
+Au soleil|Jenifer
 Chihuahua|DJ BoBo
 Dragostea din tei|O-Zone
 Toutes les femmes de ta vie|L5
 Les rois du monde|Roméo et Juliette
-Stach Stach|Bratisla Boys
+Sous le vent|Garou et Céline Dion
 Hey Oh|Tragédie
 Femme Like U|K.Maro
 Moi… Lolita|Alizée
 Seul|Garou
 Whenever, Wherever|Shakira
-Ma rivale|Dis l’heure 2 zouk
+One More Time|Daft Punk
 Obsesión|Aventura
 Marie|Johnny Hallyday
 Daddy DJ|Daddy DJ
 L’envie d’aimer|Daniel Lévi
 Entre nous|Chimène Badi
-Si demain… (Turn Around)|Kareen Antonn et Bonnie Tyler
-Aimer|Roméo et Juliette
-Up & Down|Les Lofteurs
+Désolé pour hier soir|Tryo
+Manhattan-Kaboul|Renaud et Axelle Red
+Elle te rend dingue (Poom Poom Short)|Nuttea
 J’ai demandé à la lune|Indochine
-Le Frunkp|Alphonse Brown
-Laissez-moi danser|Star Academy 4
+En apesanteur|Calogero
+Gravé dans la roche|Sniper
 I’m Outta Love|Anastacia
 It’s Raining Men|Geri Halliwell
 Tu trouveras|Natasha St-Pier
 Sur un air latino|Lorie
-Shut Up|Black Eyed Peas
+Le vent nous portera|Noir Désir
 Can’t Get You Out of My Head|Kylie Minogue
 Angela|Saïan Supa Crew`},
-{id:'fr-2005',zone:'fr',years:'2005 à 2009',raw:`Pas le temps|Faf Larage
+{id:'fr-2005',zone:'fr',years:'2005 à 2009',raw:`La boulette|Diam’s
 Un monde parfait|Ilona Mitrecey
 Double je|Christophe Willem
-Tired of Being Sorry|Enrique Iglesias et Nâdiya
+Confessions nocturnes|Diam’s et Vitaa
 Ça m’énerve|Helmut Fritz
 Fous ta cagoule|Fatal Bazooka
 Axel F|Crazy Frog
 Garçon|Koxie
 Rayon de soleil|William Baldé
-Même pas fatigué !!!|Magic System et Khaled
+Dis-moi|BB Brunes
 Marly-Gomont|Kamini
 Ma philosophie|Amel Bent
-Coup de boule|La Plage
+C’est beau la bourgeoisie|Discobitch
 Il avait les mots|Sheryfa Luna
-Tatoue-moi|Mikelangelo Loconte
+La lettre|Renan Luce
 Beggin’|Madcon
-T’es pas cap Pinocchio|Pinocchio
+On s’attache|Christophe Maé
 Façon Sex|Tribal King
-De temps en temps|Grégory Lemarchal
+Toi + moi|Grégoire
 Poker Face|Lady Gaga
-Parle à ma main|Fatal Bazooka
+Tout le bonheur du monde|Sinsemilia
 San ou (La rivière)|Dezil’
-Le papa pingouin|Pigloo
+Du ferme|La Fouine
 4 mots sur un piano|Patrick Fiori et Jean-Jacques Goldman
 No Stress|Laurent Wolf
-Takin’ Back My Love|Enrique Iglesias
-Popcorn|Crazy Frog
-Living on Video|Pakito
-Mauvaise foi nocturne|Fatal Bazooka
-Hot Summer Night|David Tavaré
+À fleur de toi|Vitaa
+Les sardines|Patrick Sébastien
+Señorita|Amine
+Louxor j’adore|Philippe Katerine
+Caravane|Raphaël
 J’aimerais tellement|Jena Lee
-C’est les vacances|Ilona Mitrecey`},
-{id:'fr-2010',zone:'fr',years:'2010 à 2014',raw:`Over the Rainbow|Israel Kamakawiwo’ole
+Je suis un homme|Zazie`},
+{id:'fr-2010',zone:'fr',years:'2010 à 2014',raw:`Wati by Night|Sexion d’Assaut
 Get Lucky|Daft Punk et Pharrell Williams
 Happy|Pharrell Williams
-Mignon Mignon|René la Taupe
+Andalouse|Kendji Girac
 Ai Se Eu Te Pego|Michel Teló
 Waka Waka|Shakira
-À nos actes manqués|M. Pokora
+La terre est ronde|Orelsan
 Somebody That I Used to Know|Gotye
 Blurred Lines|Robin Thicke
 Prayer in C|Lilly Wood & The Prick et Robin Schulz
@@ -82,20 +82,20 @@ Chandelier|Sia
 Gangnam Style|PSY
 Skyfall|Adele
 Baby|Justin Bieber
-Lonely Lisa|Mylène Farmer
+Bella|Maître Gims
 Thrift Shop|Macklemore & Ryan Lewis
 Dernière danse|Indila
-Oui mais… non|Mylène Farmer
+Ma direction|Sexion d’Assaut
 Formidable|Stromae
 I Follow Rivers|Lykke Li
-Dingue, dingue, dingue|Christophe Maé
+Magic in the Air|Magic System
 Celui|Colonel Reyel
 Stolen Dance|Milky Chance
 Wake Me Up|Avicii
 Chérie Coco|Magic System
 Sur ma route|Black M
-One Day / Reckoning Song|Asaf Avidan
-Video Games|Lana Del Rey`},
+On se connaît|Youssoupha et Ayna
+Cosmo|Soprano`},
 {id:'fr-2015',zone:'fr',years:'2015 à 2019',raw:`Shape of You|Ed Sheeran
 Cheap Thrills|Sia et Sean Paul
 Cheerleader|OMI
@@ -115,15 +115,15 @@ Macarena|Damso
 Take Me to Church|Hozier
 Faded|Alan Walker
 Djadja|Aya Nakamura
-Médicament|Niska et Booba
+Sapés comme jamais|Maître Gims et Niska
 Mwaka Moon|Kalash et Damso
 Homeless|Marina Kaye
 Stressed Out|Twenty One Pilots
 Chocolat|Lartiste et Awa Imani
 Bob Marley|Dadju
-Maman ne le sait pas|Ninho et Niska
-Goodbye|Feder et Lyse
-Hymn for the Weekend|Coldplay
+En feu|Soprano
+Dommage|Bigflo et Oli
+Makeba|Jain
 God’s Plan|Drake
 Pookie|Aya Nakamura
 Ramenez la coupe à la maison|Vegedream
@@ -146,7 +146,7 @@ Imagine|Carbonne
 Die|Gazo
 Dance Monkey|Tones and I
 Suavemente|Soolking
-Jolie|Gaulois
+La quête|Orelsan
 Beautiful Things|Benson Boone
 Save Your Tears|The Weeknd
 Lettre à une femme|Ninho
@@ -163,14 +163,14 @@ Djomb|Bosh`},
 {id:'w-2000',zone:'world',years:'2000 à 2004',raw:`Can’t Get You Out of My Head|Kylie Minogue
 The Ketchup Song|Las Ketchup
 Whenever, Wherever|Shakira
-White Flag|Dido
-Hero|Enrique Iglesias
+Say My Name|Destiny’s Child
+Obsesión|Aventura
 This Love|Maroon 5
 Dilemma|Nelly et Kelly Rowland
 Music|Madonna
-Shape of My Heart|Backstreet Boys
+I’m Outta Love|Anastacia
 Family Affair|Mary J. Blige
-Die Another Day|Madonna
+Seven Nation Army|The White Stripes
 Bring Me to Life|Evanescence
 Without Me|Eminem
 Yeah!|Usher
@@ -182,16 +182,16 @@ Oops!… I Did It Again|Britney Spears
 Where Is the Love?|Black Eyed Peas
 Crazy in Love|Beyoncé et Jay-Z
 Lose Yourself|Eminem
-American Pie|Madonna
-I’m Real|Jennifer Lopez
+Dragostea din tei|O-Zone
+Me gustas tú|Manu Chao
 Complicated|Avril Lavigne
 How You Remind Me|Nickelback
 It’s My Life|Bon Jovi
 Lady Marmalade|Christina Aguilera, Lil’ Kim, Mýa et Pink
 Toxic|Britney Spears
-Me Against the Music|Britney Spears et Madonna
-The Game of Love|Santana et Michelle Branch
-Underneath Your Clothes|Shakira`},
+Fallin’|Alicia Keys
+Murder on the Dancefloor|Sophie Ellis-Bextor
+Bye Bye Bye|*NSYNC`},
 {id:'w-2005',zone:'world',years:'2005 à 2009',raw:`Apologize|Timbaland et OneRepublic
 Hips Don’t Lie|Shakira et Wyclef Jean
 You’re Beautiful|James Blunt
@@ -209,20 +209,20 @@ Viva la Vida|Coldplay
 I Kissed a Girl|Katy Perry
 4 Minutes|Madonna et Justin Timberlake
 Say It Right|Nelly Furtado
-Big Girls Don’t Cry|Fergie
+Memories|David Guetta et Kid Cudi
 Boom Boom Pow|Black Eyed Peas
 Bad Day|Daniel Powter
 The Sweet Escape|Gwen Stefani et Akon
 Boulevard of Broken Dreams|Green Day
 Mercy|Duffy
-Disturbia|Rihanna
+Heavy Cross|Gossip
 Low|Flo Rida et T-Pain
-Don’t Phunk with My Heart|Black Eyed Peas
-Bubbly|Colbie Caillat
-Makes Me Wonder|Maroon 5
+American Boy|Estelle
+Single Ladies (Put a Ring on It)|Beyoncé
+SexyBack|Justin Timberlake
 Don’t Stop the Music|Rihanna
 Right Round|Flo Rida et Kesha
-So What|Pink
+Beggin’|Madcon
 The Way I Are|Timbaland et Keri Hilson`},
 {id:'w-2010',zone:'world',years:'2010 à 2014',raw:`Happy|Pharrell Williams
 Blurred Lines|Robin Thicke
@@ -303,7 +303,7 @@ Cruel Summer|Taylor Swift
 Heat Waves|Glass Animals
 Bad Habits|Ed Sheeran
 Dance Monkey|Tones and I
-A Bar Song (Tipsy)|Shaboozey
+Another Love|Tom Odell
 Dynamite|BTS
 Calm Down|Rema
 Ordinary|Alex Warren
@@ -314,7 +314,7 @@ Don’t Start Now|Dua Lipa
 Levitating|Dua Lipa
 I’m Good (Blue)|David Guetta et Bebe Rexha
 Greedy|Tate McRae
-Who|Jimin
+Watermelon Sugar|Harry Styles
 Si Antes Te Hubiera Conocido|Karol G
 Mood|24kGoldn et Iann Dior
 Roses (Imanbek Remix)|Saint Jhn

@@ -39,8 +39,12 @@ console.log('OK');
   const B = require('./blind.js'), { SONGS: all, THEMES, LIBRARY: L } = require('./library.js');
   for (const q of ['Last Christmas par Wham', 'Last Christmas by Wham!', 'Last Christmas de Wham']) { const c = B.check(q, ['Last Christmas', 'Wham!']); assert(c.t && c.a, q); }
   assert.equal(new Set(all.map(s => s[2])).size, all.length); assert.equal(new Set(all.map(s => (s[0] + '|' + s[1]).toLowerCase())).size, all.length);
-  assert(all.every(s => s[0] && s[1] && s[2] > 0 && s[3] >= 1960 && s[3] <= 2026 && 'fw'.includes(s[4])));
+  assert(all.every(s => s[0] && s[1] && s[2] > 0 && s[3] >= 1940 && s[3] <= 2026 && 'fw'.includes(s[4])));
   assert.deepEqual(THEMES.map(t => t.k), Object.keys(L)); assert(Object.values(L).every(l => l.length > 15));
+  { // les titres des tops ont tous un extrait connu
+    const src = require('fs').readFileSync(__dirname + '/deezer.js', 'utf8'), D = new Function(src + ';return DEEZER')(), lib = new Set(all.map(s => (s[0] + '|' + s[1]).toLowerCase()));
+    for (const t of [...T, ...T.BIG]) for (const s of t.songs) { const k = s.join('|').toLowerCase(); assert(D[k] || lib.has(k), 'top sans extrait : ' + k); }
+  }
   for (let y = 1960; y < 2026; y++) assert(L['y ' + y], 'année sans thème : ' + y);
   for (const k of ['rap', 'rap 1990', 'rap 2000', 'rap 2010', 'rap 2020']) assert(L[k], k);
   { // niveaux, tirage dans un thème, premier tour sans duel d'un artiste contre lui-même

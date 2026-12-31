@@ -75,5 +75,19 @@ const Covers = (() => {
   const ground = s => style(cols(s)[0]);
   const grounds = (a, b) => { const [a1, a2] = cols(a), [b1, b2] = cols(b); const p = [[a1, b1], [a1, b2], [a2, b1]].find(x => far(...x) > 75) || [a1, b2]; return p.map(style); };
   const gap = (a, b) => far(cols(a)[0], cols(b)[0]);
-  return { svg, mini, lazy, fill, watch, warm, md5, ground, grounds, gap };
+  const pair = s => cols(s).map((c, i, l) => (i && far(l[0], c) < 60 ? (lum(l[0]) > .4 ? INK : '#fff3df') : c)); // deux couleurs bien distinctes
+  // Affiche mystère du blind test : une mosaïque de formes aux couleurs de la pochette, la même partout pour une même chanson.
+  const SIDE = 4, FORMS = ['M0 0H10A10 10 0 0 1 0 10Z', 'M0 0H10A10 10 0 0 1 0 10Z', 'M0 0A10 10 0 0 1 10 10A10 10 0 0 1 0 0Z', 'M0 0A5 5 0 0 0 10 0Z', 'M5 .9A4.1 4.1 0 1 1 4.99 .9Z', 'M0 0H5A5 5 0 0 1 0 5ZM10 10H5A5 5 0 0 1 10 5Z', 'M0 0H10A10 10 0 0 1 0 10V6.4A6.4 6.4 0 0 0 6.4 0H0Z', 'M0 5A5 5 0 0 1 5 0V5H10A5 5 0 0 1 5 10V5Z'];
+  const deal = s => { let x = (s[2] || [...s[0]].reduce((n, c) => n * 31 + c.codePointAt(0) >>> 0, 7)) >>> 0 || 7; return n => { x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) + 0x9e3779b9 >>> 0; return (x >>> 8) % n; }; };
+  const tiles = s => {
+    const r = deal(s), [c1, c2] = pair(s), INK = '#18191b', CREAM = '#fff3df', duo = [[c2, c1], [c1, c2], [INK, c2], [CREAM, c1], [c2, INK], [c1, CREAM], [CREAM, INK], ['#ff4a1f', INK]]; let was = -1;
+    // Ordre d'ouverture : les bords d'abord, le centre en dernier.
+    const mid = i => +(i % SIDE > 0 && i % SIDE < SIDE - 1 && i > SIDE - 1 && i < SIDE * (SIDE - 1)), order = [...Array(SIDE * SIDE).keys()].map(i => [mid(i) * 100 + r(100), i]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+    return order.map((_, i) => { let k = r(duo.length); if (k === was) k = (k + 1) % duo.length; was = k; const t = r(4); return `<i style="--b:${duo[k][0]};--n:${i % SIDE + Math.floor(i / SIDE)}" data-o="${order.indexOf(i)}"><svg viewBox="0 0 10 10" data-r="${t}" style="transform:rotate(${t * 90}deg)"><path d="${FORMS[r(FORMS.length)]}" fill="${duo[k][1]}"/></svg></i>`; }).join('');
+  };
+  // Un pas de danse : une vague de carreaux tourne d'un quart de tour. La figure change toutes les huit mesures.
+  let step = 0;
+  const WAVES = [(x, y) => x + y, (x, y) => x - y + 4, x => x, (x, y) => y, (x, y) => (x > 0 && x < 3 && y > 0 && y < 3 ? 0 : 2) + (x + y) % 2, (x, y) => (x * 7 + y * 11 + (x * y) % 3) % 4];
+  const sway = el => { step++; const f = WAVES[Math.floor(step / 8) % WAVES.length]; [...el?.children || []].forEach((e, i) => { if (f(i % SIDE, Math.floor(i / SIDE)) % 4 !== step % 4) return; const v = e.firstChild; v.dataset.r = +v.dataset.r + 1; v.style.transform = `rotate(${v.dataset.r * 90}deg)`; }); };
+  return { tiles, sway, pair, svg, mini, lazy, fill, watch, warm, md5, ground, grounds, gap };
 })();
