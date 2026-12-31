@@ -34,6 +34,7 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Buzzer le premier donne seulement **la parole**, jamais un point. Écrire « a la parole », pas « a gagné ».
 - Celui qui a buzzé voit tout son écran en vert avec « À toi ! ». Les autres le voient en rouge avec « Léa a la parole ».
 - Le maître du jeu joue et buzze aussi. Lui seul donne les points : Le titre, L'artiste, Les deux ou Raté.
+- Pour vérifier avant de noter, il touche la pochette pendant que quelqu'un a la parole : elle se retourne chez lui seul, et tous les autres lisent « Alex a retourné la pochette ». S'il a regardé et que la réponse est ratée, il ne peut plus buzzer sur cette chanson.
 - Dès qu'il donne des points, la réponse et la pochette s'affichent en même temps sur tous les écrans. Après « Raté », la main passe aux autres.
 - Temps écoulé : rien ne se révèle tout seul. On peut encore buzzer, et le maître a un bouton « Révéler la réponse ».
 - Le buzz doit rester instantané : l'appui répond sur `pointerdown`, sans attendre le réseau.
