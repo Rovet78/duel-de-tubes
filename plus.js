@@ -38,7 +38,7 @@ const Fx = (() => {
   // Nombres qui montent jusqu'à leur valeur.
   const rise = root => { if (calm()) return; root.querySelectorAll('[data-up]').forEach(e => { const n = +e.dataset.up, t0 = performance.now() + 250; const step = t => { if (!e.isConnected) return; const p = Math.min(1, Math.max(0, (t - t0) / 1000)); e.textContent = Math.round(n * (1 - (1 - p) ** 4)); if (p < 1) requestAnimationFrame(step); }; e.textContent = 0; requestAnimationFrame(step); setTimeout(() => { e.textContent = n; }, 1500); }); };
   // La couleur du gagnant envahit la zone depuis le point touché.
-  const flood = (zone, ground, x, y, ms = 460) => { const f = document.createElement('i'), big = Math.hypot(Math.max(x, zone.clientWidth - x), Math.max(y, zone.clientHeight - y)) / 100 + .1; f.className = 'flood'; f.style.cssText = `${ground};left:${x}px;top:${y}px;transform:scale(${big})`; zone.append(f); f.animate([{ transform: 'scale(.2)' }, { transform: `scale(${big})` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.2,1)' }); return f; };
+  const flood = (zone, ground, x, y, ms = 320) => { const f = document.createElement('i'), big = Math.hypot(Math.max(x, zone.clientWidth - x), Math.max(y, zone.clientHeight - y)) / 100 + .1; f.className = 'flood'; f.style.cssText = `${ground};left:${x}px;top:${y}px;transform:scale(${big})`; zone.append(f); f.animate([{ transform: 'scale(.2)' }, { transform: `scale(${big})` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.2,1)' }); return f; };
 
   // ---- Démonstration de l'accueil : un vrai duel ou un vrai blind test qui se joue tout seul ----
   let show = 0;
@@ -66,7 +66,7 @@ const Fx = (() => {
       (async () => {
         for (;;) {
           const s = next(); if (s[0].length > 18 || s[1].length > 18) continue; el.style.cssText = Covers.ground(s); [t, a].forEach(x => { x.classList.remove('ok'); x.querySelector('b').textContent = ''; }); 
-            spot.innerHTML = `<span class="poster">${Covers.svg(s)}<span class="tiles">${Covers.tiles(s)}</span></span>`; const wall = spot.querySelector('.tiles'); clearInterval(sway); if (!calm()) sway = setInterval(() => { if (!alive()) clearInterval(sway); else if (!halt && !document.hidden) Covers.sway(wall); }, 520);
+            spot.innerHTML = `<span class="poster">${Covers.svg(s)}<span class="tiles">${Covers.tiles(s)}</span></span>`; const wall = spot.querySelector('.tiles'); clearInterval(sway); if (!calm()) sway = setInterval(() => { if (!alive()) clearInterval(sway); else if (!halt && !document.hidden && el.getBoundingClientRect().bottom > 0) Covers.sway(wall); }, 520);
           if (!halt && !await idle(1300)) return; await type(t, s[0]); if (!halt && !await idle(350)) return; await type(a, s[1]);
           clearInterval(sway); spot.firstChild.classList.add('bare');
           if (!await idle(1900)) return;

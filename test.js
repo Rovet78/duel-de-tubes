@@ -59,6 +59,10 @@ console.log('OK');
   ok('sweet dreams', ['Sweet Dreams (Are Made of This)', 'Eurythmics'], true, false); ok('mambo number 5', ['Mambo No. 5 (A Little Bit of…)', 'Lou Bega'], true, false); ok('police', ['Roxanne', 'The Police'], false, true);
   ok('gims', ['Bella', 'Maître Gims'], false, true); ok('la', ['La lettre', 'Renan Luce'], false, false); ok('', ['La lettre', 'Renan Luce'], false, false); ok('beyonce halo', ['Halo', 'Beyoncé'], true, true); ok('michel', ['Le France', 'Michel Sardou'], false, false); ok('madona', ['Vogue', 'Madonna'], false, true);
   assert(B.check('indochien', ['x', 'Indochine']).a || B.check('indochien', ['x', 'Indochine']).near);
+  // un mot courant seul ne désigne pas un artiste ; le nom de famille et le nom complet, si
+  for (const [q, a] of [['punk', 'Daft Punk'], ['boys', 'The Beach Boys'], ['girls', 'Spice Girls'], ['amour', 'Chagrin d’amour'], ['gang', 'Kool et The Gang'], ['crew', 'Saïan Supa Crew'], ['people', 'Village People'], ['machine', 'Zouk Machine'], ['system', 'Magic System'], ['minds', 'Simple Minds'], ['roses', 'Guns N’ Roses'], ['brothers', 'The Doobie Brothers'], ['sisters', 'The Pointer Sisters']]) ok(q, ['x', a], false, false);
+  for (const [q, a] of [['jackson', 'Michael Jackson'], ['goldman', 'Jean-Jacques Goldman'], ['king', 'Ben E. King'], ['daft punk', 'Daft Punk'], ['beach boys', 'The Beach Boys'], ['the gang', 'The Gang'], ['kool', 'Kool et The Gang'], ['police', 'The Police']]) ok(q, ['x', a], false, true);
+  assert.equal(all.find(s => s[0] === 'Another Love' && s[1] === 'Tom Odell')[3], 2013); assert(L['y 2013'].some(s => s[0] === 'Another Love') && !L['y 2025'].some(s => s[0] === 'Another Love'));
   // faux positifs : le titre d'une autre chanson ne doit presque jamais passer
   let bad = [], pairs = 0; for (const s of all.filter((_, i) => process.argv[2] === 'complet' ? i % 4 === 0 : i % 60 === 0)) for (const q of all) if (++pairs && s !== q && s[0] !== q[0] && B.check(q[0], s).t) bad.push(q[0] + ' > ' + s[0]);
   console.log('confusions de titres', bad.length, bad.slice(0, 12).join(' ; ')); assert(bad.length / pairs < 4e-5); // 40 pour un million de comparaisons, le seuil d'origine
@@ -70,3 +74,17 @@ console.log('OK');
   assert.equal(r.a.gain, 8); assert.equal(P.a.score, 14); assert.equal(P.b.score, 4); assert.deepEqual(B.ranking([{ score: 1 }, { score: 3 }, { score: 3 }]).map(p => p.rank), [1, 1, 3]);
 }
 console.log('OK blind test');
+(async () => { // hors ligne : la nouvelle page ne remplace l'ancienne que si tous ses fichiers sont là
+  const HOME = 'https://x.test/jeu/', src = require('fs').readFileSync(__dirname + '/sw.js', 'utf8'), url = r => r.url || String(r);
+  const page = v => `<meta name="qr" content="qr.js?v=${v}"><script src="app.js?v=${v}"></script>`;
+  const run = async fail => {
+    const m = new Map([[HOME, new Response(page(1))], [HOME + 'qr.js?v=1', 0], [HOME + 'app.js?v=1', 0], [HOME + 'vieux.js?v=0', 0]]);
+    const c = { match: async r => { const v = m.get(url(r)); return v instanceof Response ? v.clone() : v; }, put: async (r, v) => { m.set(url(r), v); }, keys: async () => [...m.keys()].map(u => ({ url: u })), delete: async r => m.delete(url(r)), add: async u => { if (u.includes(fail)) throw Error('réseau'); m.set(u, 0); } };
+    const keep = new Function('self', 'caches', src + ';return keep')({ location: HOME + 'sw.js', addEventListener() {} }, { open: async () => c });
+    await keep(new Response(page(2))).catch(e => assert.equal(e.message, 'réseau'));
+    return [await m.get(HOME).clone().text(), [...m.keys()].map(u => u.slice(HOME.length)).sort()];
+  };
+  assert.deepEqual(await run('rien'), [page(2), ['', 'app.js?v=1', 'app.js?v=2', 'qr.js?v=1', 'qr.js?v=2']]);
+  const [html, keys] = await run('app.js'); assert.equal(html, page(1)); assert(['app.js?v=1', 'qr.js?v=1', 'vieux.js?v=0'].every(k => keys.includes(k)));
+  console.log('OK hors ligne');
+})();

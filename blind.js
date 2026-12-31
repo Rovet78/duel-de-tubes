@@ -15,8 +15,12 @@ const Blind = (() => {
   };
   const forms = s => { const w = words(s), l = [tight(w), tight(bare(w))]; return l.filter(Boolean); };
   const titles = t => [...new Set([t, t.replace(/\(.*?\)/g, ''), ...[...t.matchAll(/\((.*?)\)/g)].map(m => m[1]).filter(x => x.length > 7), ...(t.includes(' / ') ? t.split(' / ') : [])].flatMap(forms))];
+  // Mots trop courants pour désigner à eux seuls un artiste (« punk » n'est pas Daft Punk) ; le nom complet reste accepté.
+  const generic = new Set(('airs alive amour animals attaque base beat belle bete biscuit boys brothers brunes bunny cell cent child city creole crew damour dassaut desir direction doctors dolls doubt dragons emotions entendeur ' +
+    'factory fears frequencies frog gang garden girls gourmands harmony ketchup kings lion lovers machine malade mamas marrons minds mode mouth orchestra organise papas park particulier peas people peste pilots pirate prick ' +
+    'punk purple revival rock roses sirene sisters soiree soleil soul story straits stripes system talk talking taxi thug united unlimited wheel work').split(' '));
   const artists = a => {
-    const one = a.split(/, | et | & /).flatMap(n => { const w = words(n), last = w[w.length - 1]; return [...forms(n), ...(w.length > 1 && w.length < 4 && last.length > 3 ? [last] : [])]; });
+    const one = a.split(/, | et | & /).flatMap(n => { const w = words(n), last = w[w.length - 1]; return [...forms(n), ...(w.length > 1 && w.length < 4 && last.length > 3 ? [last] : [])].filter(x => !generic.has(x)); });
     return [...new Set([...forms(a), ...one])];
   };
   // 2 : trouvé (petites fautes admises), 1 : presque, 0 : non.

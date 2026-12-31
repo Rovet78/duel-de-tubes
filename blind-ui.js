@@ -5,7 +5,7 @@ const BlindUI = ctx => {
   const DECADES = Object.fromEntries(THEMES.filter(t => t.g === 'fr' || t.g === 'w').map(t => [t.k, LIBRARY[t.k]])), ALL = Object.keys(DECADES), keys = g => ALL.filter(k => k.startsWith(g + ' '));
   const TOTAL = SONGS.length, BYID = new Map(SONGS.map(s => [s[2], s]));
   const READY = 3200, SHOW = 9000;
-  let due = 0, tries = [], cur = '', from = 0, buzz = null, near = '', sung = '', late = false, loaded = false, failed = false, blocked = false, seq = 0, grace = 0, held = 0, copied = '', pause = 0, shownAt = 0, trail = { uid: '', l: [] };
+  let due = 0, tries = [], cur = '', from = 0, buzz = null, near = '', sung = '', late = false, loaded = false, failed = false, blocked = false, lost = false, focused = '', seq = 0, grace = 0, held = 0, first = null, paused = false, copied = '', pause = 0, shownAt = 0, trail = { uid: '', l: [] };
   const now = () => performance.now(), TAB = Room.uid(); // TAB : cette ouverture de page, pour repérer un rechargement
   const host = () => !!S().bt && !guest();
   const set = () => { const o = { mode: 'write', play: true, n: 20, secs: 30, clue: true, sound: 'all', ans: 5, lvl: 'mix', themes: [], locals: [], ...S().btSet }; o.themes = o.themes.filter(k => LIBRARY[k]); return o; };
@@ -26,12 +26,14 @@ const BlindUI = ctx => {
   const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
   const start = () => { const me = cur; snd.play().then(() => { if (me !== cur) return; unlocked = true; blocked = false; if (!from) from = begun(); patch(); }).catch(e => { if (me !== cur || e?.name === 'AbortError') return; blocked = true; patch(); }); };
   const hush = () => { if (cur || wants) { snd.pause(); cur = ''; wants = false; from = 0; } };
+  // Un buzz coupe la musique tout de suite, sans attendre que l'hôte ait tranché.
+  const hold = () => { if (wants && !snd.paused) { snd.pause(); paused = true; } }, buzzing = () => !!(buzz || first || grace);
   // Met le lecteur dans l'état demandé par la partie.
   const sync = b => {
     if (!b || b.phase === 'end') { if (wants) { snd.pause(); wants = false; } return; }
     const key = b.uid + ':' + b.n;
     if (key !== cur) {
-      cur = key; late = b.phase === 'play'; tries = []; buzz = null; near = ''; from = 0; loaded = failed = blocked = false; copied = '';
+      cur = key; late = b.phase === 'play'; tries = []; buzz = first = null; paused = false; near = ''; from = 0; loaded = failed = blocked = lost = false; copied = '';
       if (wants) snd.pause(); wants = false;
       if (!b.id) { loaded = true; return; }
       Player.clip(b.id).then(u => { if (cur !== key) return; snd.src = u; snd.load(); loaded = true; const p = state(); if (p && ['play', 'reveal'].includes(p.phase)) { wants = true; start(); } }).catch(() => { if (cur !== key) return; failed = true; if (guest()) setTimeout(() => { if (cur === key) { cur = ''; sync(state()); } }, 2000); });
@@ -40,7 +42,8 @@ const BlindUI = ctx => {
     if (!b.id || !loaded) { if (!b.id && b.phase === 'play' && !from) from = begun(); return; }
     const on = ['play', 'reveal'].includes(b.phase);
     if (on && !wants) { wants = true; if (b.phase === 'reveal' && snd.ended) snd.currentTime = 0; start(); }
-    if (!on && wants) { wants = false; snd.pause(); }
+    else if (on && paused && (b.phase === 'reveal' || !buzzing())) { paused = false; start(); }
+    if (!on) { paused = false; if (wants) { wants = false; snd.pause(); } }
   };
 
   // ---- Hôte ----
@@ -51,7 +54,9 @@ const BlindUI = ctx => {
     if (b.mode === 'write' || b.play) b.players[S().me.id] ||= Blind.player(S().me.name || 'Toi');
     if (!b.solo) people.forEach((p, id) => { b.players[id] ||= Blind.player(p.name); b.players[id].name = p.name; });
   };
-  const phase = (p, ms) => { const b = S().bt; b.phase = p; due = ms ? now() + ms : 0; if (buzz && buzz.s !== seq) buzz = null; if (p === 'reveal') { pause = ms; shownAt = now(); } save(); show();
+  // Un buzz ne vaut que pour la manche en cours.
+  const forget = p => { if (buzz && buzz.s !== seq) buzz = null; if (first && (first.s !== seq || p !== 'play')) first = null; };
+  const phase = (p, ms) => { const b = S().bt; b.phase = p; due = ms ? now() + ms : 0; forget(p); if (p === 'reveal') { pause = ms; shownAt = now(); } save(); show();
     const nx = p === 'play' && b.songs[b.n + 1]; if (nx) { Player.clip(nx[2]).catch(() => {}); Covers.warm([nx]); } }; // la chanson suivante se prépare pendant celle-ci
   const show = () => { const b = S().bt; sync(pub()); if (S().view !== 'bt') return; b.phase === 'end' || !document.querySelector('#bt') ? render() : patch(); tell(); };
   const begin = (day, lucky) => {
@@ -103,9 +108,28 @@ const BlindUI = ctx => {
   // Le buzz sonne à l'arrivée du premier appui, une seule fois, avec le son du joueur.
   let rung = '';
   const ring = id => { const b = state(), k = b && b.uid + ':' + b.n + ':' + b.seq; if (!b || rung === k) return; rung = k; Fx.sfx('bz' + Math.max(0, b.players.findIndex(p => p.id === id)) % 8); };
-  const press = (id, ms) => { const b = S().bt; if (b.mode !== 'gm' || b.voice || b.phase !== 'play' || !b.players[id] || b.round[id]?.out) return; const r = b.round[id] ||= {}; if (r.bz === undefined) { r.bz = Math.max(0, +ms || 0); ring(id); } grace ||= now() + 350; };
+  // ms : temps depuis que ce joueur entend la musique. at : instant de l'appui, à l'heure de l'hôte.
+  // Même enceinte pour tous : le premier appui gagne. Chacun son téléphone : le plus rapide depuis le début de son extrait.
+  const press = (id, ms, at) => {
+    const b = S().bt; if (b.mode !== 'gm' || b.voice || b.phase !== 'play' || !b.players[id] || b.round[id]?.out) return;
+    const r = b.round[id] ||= {}; if (r.bz !== undefined) return; r.bz = b.sound === 'all' ? Math.max(0, +ms || 0) : at;
+    if (grace) return settleBuzz(); // déjà un buzz en attente : peut-être qu'il ne manque plus personne
+    Room.send({ t: 'bz', k: b.uid + ':' + b.n, s: seq, who: id }); // les autres passent au rouge sans attendre le verdict
+    if (id !== S().me.id) first = { id, s: seq, t: now() };
+    ring(id); hold(); grace = at + 1; settleBuzz(); if (S().bt.phase === 'play') paint(state());
+  };
   const buzzers = () => { const b = S().bt; return Object.entries(b.round).filter(([, r]) => r.bz !== undefined && !r.out).sort((x, y) => x[1].bz - y[1].bz); };
-  const floor = id => { const b = S().bt; if (!['play', 'buzz'].includes(b.phase)) return; ring(id); if (b.phase === 'play') held = Math.max(4000, due - now()); b.buzz = id; grace = 0; phase('buzz', b.ans * 1000); };
+  // On attend seulement le temps qu'un appui plus ancien puisse encore être en route : quelques millisecondes en liaison directe, jamais plus de 250.
+  let pressedAt = 0, verdictAt = 0;
+  const settleBuzz = () => {
+    const b = S().bt; if (!grace || b?.phase !== 'play') return; clearTimeout(verdictAt);
+    if (!pressedAt || now() - pressedAt > 1000) pressedAt = grace - 1;
+    const late = present(b).filter(id => id !== S().me.id && !b.players[id].local && !b.round[id]?.out && b.round[id]?.bz === undefined).map(id => Room.lag(id) + 12);
+    const wait = Math.min(250, pressedAt + Math.max(0, ...late) - now());
+    if (wait > 1) { grace = now() + wait; verdictAt = setTimeout(settleBuzz, wait); return; }
+    pressedAt = 0; grace = 0; const f = buzzers()[0]; if (f) floor(f[0]);
+  };
+  const floor = id => { const b = S().bt; if (!['play', 'buzz'].includes(b.phase)) return; ring(id); if (b.phase === 'play') held = Math.max(4000, due - now()); b.buzz = id; grace = pressedAt = 0; clearTimeout(verdictAt); Room.send({ t: 'bz', k: b.uid + ':' + b.n, s: seq, who: id, ok: 1 }); phase('buzz', b.ans * 1000); };
   // À voix haute : l'hôte coche ce que chacun a trouvé. Un second appui retire le point, même une fois la réponse donnée.
   const give = (id, x) => {
     const b = S().bt, p = b.players[id]; if (!b.voice || !p || !['play', 'reveal'].includes(b.phase)) return;
@@ -136,22 +160,34 @@ const BlindUI = ctx => {
     const b = S().bt; if (!b || !m || b.phase === 'end') return; roster(b);
     if (m.k !== b.uid + ':' + b.n) return;
     if (Array.isArray(m.q)) answers(id, m.q.slice(0, 60).map(x => ({ q: text(x?.q, 120), ms: Math.max(0, +x?.ms || 0) })), text(m.j, 20));
-    if (m.b && m.b.s === seq) press(id, m.b.ms);
+    if (m.b && m.b.s === seq) press(id, m.b.ms, Room.when(id, m.b.at));
   };
+  // Message court, envoyé avant tout le reste. Chez l'hôte : un invité a buzzé. Chez un invité : quelqu'un d'autre a buzzé (ok : l'hôte a tranché).
+  const buzzed = m => {
+    const b = state(); if (!b || m.k !== b.uid + ':' + b.n || m.s !== seq || b.phase !== 'play' || b.mode !== 'gm') return;
+    if (!guest()) { if (host() && people.has(m.id) && !m.who) press(m.id, m.ms, Room.when(m.id, m.at)); return; }
+    const chief = m.id === live().host, id = chief && m.who ? String(m.who) : m.id; if ((m.who && !chief) || !b.players.some(p => p.id === id)) return;
+    if (first?.ok || (first && !m.ok) || (id === S().me.id && !m.ok)) return;
+    first = { id, s: seq, t: now(), ok: !!m.ok && chief }; if (b.id) ring(id); hold(); paint(b);
+  };
+  let probed = 0, probes = 0;
   setInterval(() => {
     const b = S().bt;
     if (b && host() && b.phase !== 'end' && S().view === 'bt') {
       if (failed && b.id !== 0) {
         failed = false;
-        if (b.spare.length && b.phase === 'ready') { b.songs[b.n] = b.spare.pop(); cur = ''; phase('ready', READY); } else blocked = true;
+        if (b.spare.length && b.phase === 'ready') { b.songs[b.n] = b.spare.pop(); cur = ''; phase('ready', READY); } else { blocked = lost = true; patch(); }
       }
-      if (grace && now() > grace) { const f = buzzers()[0]; grace = 0; if (f) floor(f[0]); }
+      if (grace && now() > grace + 50) settleBuzz();
+      if (b.mode === 'gm' && !b.voice && now() - probed > (probes < 5 ? 400 : 2500)) { probed = now(); probes++; Room.probe(); }
       if (due && now() >= due) {
         if (b.phase === 'ready') { if (loaded || now() > due + 5000) phase('play', b.secs * 1000); }
         else if (b.phase === 'play') { if (!grace) reveal(); }
         else if (b.phase === 'reveal') nextSong();
       }
     }
+    // Un buzz annoncé mais jamais confirmé (hôte parti) : on rend la main.
+    if (first && !first.ok && guest() && now() - first.t > 2500) { first = null; sync(state()); patch(); }
     tick();
   }, 100);
 
@@ -169,7 +205,7 @@ const BlindUI = ctx => {
       hist: m.hist.slice(0, 200).map(h => ({ id: int(h.id, 1e12), t: h.t.slice(0, 40).map(x => text(x, 20)), a: h.a.slice(0, 40).map(x => text(x, 20)) })) };
   };
   const state = () => (guest() ? live()?.bt : pub());
-  const receive = b => { due = b.left ? now() + b.left : 0; seq = b.seq; if (buzz && buzz.s !== seq) buzz = null; if (b.phase === 'buzz' && b.id) ring(b.buzz); /* chacun chez soi : le buzz s'entend partout, sinon seulement chez le maître du jeu */ sync(b); };
+  const receive = b => { due = b.left ? now() + b.left : 0; seq = b.seq; forget(b.phase); if (b.phase === 'buzz' && b.id) ring(b.buzz); /* chacun chez soi : le buzz s'entend partout, sinon seulement chez le maître du jeu */ sync(b); };
   const outbox = () => { const b = live()?.bt; return b ? { k: b.uid + ':' + b.n, q: tries, b: buzz, j: TAB } : null; };
 
   // ---- Écrans ----
@@ -238,7 +274,7 @@ const BlindUI = ctx => {
     if (b.play && !b.voice) return bz + '<div data-master></div>';
     return '<div data-master></div>';
   };
-  const speaker = (b, id, end) => { const p = b.players.find(x => x.id === id), me = id === S().me.id; return `<p class="who">${avatar(p.name, b.players.indexOf(p))}<b>${end ? (me ? 'Tu avais bon ?' : esc(p.name) + ' avait bon ?') : me ? 'À toi, dis ta réponse !' : esc(p.name) + ' a la parole'}</b></p>`; };
+  const speaker = (b, id, end) => { const p = b.players.find(x => x.id === id), me = id === S().me.id; return `<p class="who${end ? '' : me ? ' mine' : ' other'}">${avatar(p.name, b.players.indexOf(p))}<b>${end ? (me ? 'Tu avais bon ?' : esc(p.name) + ' avait bon ?') : me ? 'À toi, dis ta réponse !' : esc(p.name) + ' a la parole'}</b></p>`; };
   const panel = b => {
     const next = `<button class="go wide" data-do="btnext">${b.n === b.total - 1 ? 'Voir le podium' : 'Chanson suivante'}</button>`;
     if (b.play && b.voice) return `<div class="voice">${b.phase === 'reveal' ? '<p class="mute">Touche ce que chacun avait trouvé.</p>' + next : `<p class="mute">${b.phase === 'ready' ? 'La musique va partir.' : 'Quelqu’un a répondu ? Regardez ensemble.'}</p><button class="wide" data-do="btshow">Voir la réponse</button>`}</div>`;
@@ -271,14 +307,22 @@ const BlindUI = ctx => {
     return Array.from({ length: b.total }, (_, i) => `<i class="${l[i] === undefined || l[i] === null ? i < b.n ? 'g' : i === b.n ? 'at' : '' : 'g' + l[i] + (i === b.n ? ' new' : '')}"></i>`).join('');
   };
   const put = (sel, html) => { const e = document.querySelector(sel); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
+  // Le buzzer seul, pour répondre dans la même image que l'appui. Vert : c'est à moi. Rouge : quelqu'un d'autre parle.
+  const paint = b => {
+    const bz = document.querySelector('.buzz'); if (!bz || !b) return; const me = mine(b), my = S().me.id;
+    const who = b.phase === 'buzz' ? b.buzz : b.phase !== 'play' ? '' : first?.ok ? first.id : buzz ? my : first?.id || '', sure = b.phase === 'buzz' || first?.ok;
+    const t = who === my ? (sure ? 'À\u00a0toi\u00a0!' : 'Buzzé\u00a0!') : who ? `<b>${esc(b.players.find(p => p.id === who)?.name || '')}</b><small>a buzzé</small>` : b.phase === 'play' ? (me?.out ? 'Raté' : 'Buzz') : b.phase === 'reveal' ? 'Fini' : 'Prêt\u00a0?';
+    bz.disabled = b.phase !== 'play' || !!me?.out || !!who; bz.classList.toggle('mine', who === my); bz.classList.toggle('other', !!who && who !== my); put('[data-buzz]', t);
+  };
   const patch = () => {
     const b = state(); if (!b || !document.querySelector('#bt') || b.phase === 'end') return;
     put('[data-n]', String(b.n + 1)); put('[data-side]', side(b)); put('[data-trail]', thread(b)); if (b.solo) put('[data-crate]', crate()); scene(b); Fx.reorder('.board li', () => put('[data-board]', board(b))); put('[data-master]', panel(b)); document.querySelector('.entry').dataset.ph = b.phase;
-    const bz = document.querySelector('.buzz'), me = mine(b);
-    if (bz) { const t = b.phase === 'buzz' ? (b.buzz === S().me.id ? 'À\u00a0toi\u00a0!' : 'Attends') : b.phase === 'play' ? (me?.out ? 'Raté' : buzz ? 'Buzzé' : 'Buzz') : b.phase === 'reveal' ? 'Fini' : 'Prêt ?'; bz.disabled = b.phase !== 'play' || !!me?.out || !!buzz; bz.classList.toggle('mine', b.buzz === S().me.id && b.phase === 'buzz'); put('[data-buzz]', t); }
+    const me = mine(b); paint(b);
     const fb = !(b.mode === 'write') ? '' : b.phase === 'play' ? (me?.t && me?.a ? 'Les deux, bravo ! On attend la suite.' : near) : ''; put('[data-fb]', fb);
     const q = document.getElementById('btq'); if (q) { const p = b.phase === 'play' ? (me?.t && !me?.a ? 'Et l’artiste ?' : me?.a && !me?.t ? 'Et le titre ?' : 'Titre ou artiste') : 'Prochaine chanson…'; if (q.placeholder !== p) q.placeholder = p; if (b.phase === 'reveal' && q.value) q.value = ''; }
-    const s = document.querySelector('[data-blocked]'); if (s) s.hidden = !blocked;
+    // Sur ordinateur, on peut taper dès que la musique part. Pas au téléphone : le clavier cacherait l'affiche.
+    if (q && b.phase === 'play' && focused !== cur) { focused = cur; if (matchMedia('(pointer:fine)').matches && document.activeElement === document.body) q.focus({ preventScroll: true }); }
+    const s = document.querySelector('[data-blocked]'); if (s) { s.hidden = !blocked; s.textContent = lost ? 'Extrait introuvable. Vérifie ton réseau et réessaie' : 'Lancer le son'; }
     tick();
     const at = b.uid + ':' + b.n + b.phase + (b.play && me?.gain > 0 ? '+' : ''); if (b.phase === 'reveal' && moved !== at && moved && me?.gain > 0) Fx.send(document.querySelector('.gain'), document.querySelector('.board .me .sc') || document.querySelector('.board .sc'), '+' + me.gain); moved = at;
   };
@@ -293,8 +337,8 @@ const BlindUI = ctx => {
         if (Fx.calm()) out.remove(); else out.animate([{ transform: 'translateX(-8%) scale(.86)', opacity: 1 }, { transform: 'translateX(-90%) rotate(-10deg) scale(.86)', opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }).finished.catch(() => {}).then(() => out.remove());
       }
     }
-    // Pendant un buzz, la scène prend la couleur du joueur qui a la parole.
-    const p = b.phase === 'buzz' ? b.players.findIndex(x => x.id === b.buzz) : -1, g = p < 0 ? Covers.ground(s) : `--g:${Fx.TINT[p % Fx.TINT.length]};--t:#18191b`; if (box.dataset.g !== g) { box.dataset.g = g; box.style.cssText = g; }
+    // Pendant un buzz : vert chez celui qui parle, rouge chez les autres. L'arbitre voit la couleur du joueur.
+    const p = b.phase === 'buzz' ? b.players.findIndex(x => x.id === b.buzz) : -1, g = p < 0 ? Covers.ground(s) : sees(b) ? `--g:${Fx.TINT[p % Fx.TINT.length]};--t:#18191b` : b.buzz === S().me.id ? '--g:var(--yes);--t:#fff' : '--g:var(--no);--t:#fff'; if (box.dataset.g !== g) { box.dataset.g = g; box.style.cssText = g; }
     box.className = `bstage is-${b.phase}${open ? ' open' : ''}`; put('[data-sleeve]', open ? Covers.svg(s) : ''); put('[data-info]', stage(b, s));
   };
   const tick = () => {
@@ -359,14 +403,22 @@ const BlindUI = ctx => {
     btroom: () => { ctx.openRoom('blind'); go('btset'); tell(); },
     btcut: b => { change({ locals: set().locals.filter((_, i) => i !== +b.dataset.i) }); render(); },
     btbegin: () => begin(''), btnext: () => { if (S().bt?.phase === 'reveal' && now() - shownAt > 350) nextSong(); }, /* un double appui sur « Passer » ne saute pas la réponse */ btshow: () => reveal(),
-    btbuzz: () => { const b = state(); if (b?.phase !== 'play' || buzz) return; buzz = { s: b.seq, ms: spent() }; navigator.vibrate?.(40); if (guest()) { if (b.id) ring(S().me.id); patch(); hello(); } else { press(S().me.id, buzz.ms); patch(); } },
+    btbuzz: () => {
+      const b = state(); if (b?.phase !== 'play' || b.mode !== 'gm' || buzz || first || mine(b)?.out) return;
+      buzz = { s: b.seq, ms: spent(), at: now() }; paint(b); navigator.vibrate?.(40);
+      if (!guest()) { press(S().me.id, buzz.ms, buzz.at); return patch(); }
+      const me = buzz, send = () => { const p = state(); if (buzz === me && p?.phase === 'play' && !first?.ok) Room.send({ t: 'bz', k: p.uid + ':' + p.n, s: me.s, ms: me.ms, at: me.at }); };
+      send(); setTimeout(send, 70); setTimeout(send, 220); /* un message perdu ne coûte plus trois secondes */ if (b.id) ring(S().me.id); hold(); hello(); patch();
+    },
     btgive: b => floor(b.dataset.id), btjudge: b => judge(b.dataset.k), btaward: b => award(b.dataset.k), btvoice: b => { const li = b.closest('li'), up = b.getAttribute('aria-pressed') !== 'true', id = b.dataset.id; give(id, b.dataset.k); if (up) { const now = document.querySelector(`.board li[data-p="${CSS.escape(id)}"]`) || li; Fx.send(now.querySelector(`[data-k=${b.dataset.k}]`), now.querySelector('.sc'), '+' + (S().bt?.n === S().bt?.total - 1 ? 2 : 1)); } },
     btpt: b => { const p = S().bt.players[b.dataset.id]; if (p) { p.score += +b.dataset.v; save(); patch(); tell(); } },
-    btsound: () => { blocked = false; start(); patch(); },
-    btquit: () => { const b = S().bt; if (b && b.phase !== 'end' && b.hist.length && !ctx.arm('btquit')) return; if (b?.daily && b.phase !== 'end' && b.hist.length) noteDaily(b); if (S().room) ctx.closeRoom(); S().bt = null; go('home'); },
+    btsound: () => { if (lost) { cur = ''; sync(state()); return patch(); } blocked = false; start(); patch(); },
+    btquit: () => { const b = S().bt; if (b && b.phase !== 'end' && (b.hist.length || people.size && S().room) && !ctx.arm('btquit')) return; if (b?.daily && b.phase !== 'end' && b.hist.length) noteDaily(b); if (S().room) ctx.closeRoom(); S().bt = null; go('home'); },
     btagain: () => { S().bt = null; if (S().room) S().room.open = true; go('btset'); tell(); },
     btcopy: async () => { const b = state(), l = Blind.ranking(b.players); try { await navigator.clipboard.writeText(b.solo ? `Blind test « ${b.name} » : ${b.pct} % de bonnes réponses` : `Blind test « ${b.name} »\n${l.map(p => `${p.rank}. ${p.name} : ${p.score}`).join('\n')}`); copied = 'Copié'; } catch { copied = 'Copie refusée'; } render(); }
   };
+  // Le buzz part quand le doigt touche, pas quand il se relève. Le clic qui suit ne compte pas une seconde fois.
+  document.addEventListener('pointerdown', e => { const z = e.target.closest?.('.buzz'); if (z && !z.disabled && e.button === 0) acts.btbuzz(); }, true);
   const refresh = () => { const t = set().themes; document.querySelectorAll('.theme').forEach(e => e.setAttribute('aria-pressed', t.includes(e.dataset.k))); document.querySelectorAll('[data-do=btall]').forEach(e => { e.textContent = keys(e.dataset.z).every(k => t.includes(k)) ? 'Tout enlever' : 'Tout choisir'; }); BR.marks(on); ctx.fillBar('[data-pickbar]', bar()); };
   const onchange = e => { const k = { btmode: 'mode', btn: 'n', btlvl: 'lvl', btsecs: 'secs', btclue: 'clue', btplay: 'play', btsound: 'sound', btans: 'ans' }[e.target.name]; if (!k) return false; const v = e.target.value; change({ [k]: k === 'clue' || k === 'play' ? v === '1' : ['n', 'secs', 'ans'].includes(k) ? +v : v, ...(k === 'mode' ? { sound: v === 'write' ? 'all' : 'host' } : {}) }); render(); document.querySelector(`[name=${e.target.name}][value="${v}"]`)?.focus({ preventScroll: true }); tell(); return true; };
   const onsubmit = e => {
@@ -378,5 +430,5 @@ const BlindUI = ctx => {
   const resume = () => { const b = S().bt; if (!b) return; if (b.phase === 'end') return; if (b.phase === 'reveal') { cur = ''; return void phase('reveal', b.mode === 'write' ? 4000 : 0); } if (b.mode === 'write') b.round = {}; else Object.values(b.round).forEach(r => { delete r.bz; }); /* maître du jeu : les points déjà donnés restent cochés */ b.buzz = null; cur = ''; phase('ready', READY); };
   // Partie surprise : dix chansons très connues d'un thème tiré au sort.
   const surprise = k => { if (S().room) ctx.closeRoom(); unlock(); begin('', k); };
-  return { surprise, home, mount, daily, setup, ready, view, waiting, patch, sync: () => sync(state()), hush, heard, pub, unpack, receive, outbox, acts, onchange, onsubmit, resume, TOTAL, name: () => listName(set().themes) };
+  return { surprise, home, mount, daily, setup, ready, view, waiting, patch, sync: () => sync(state()), hush, heard, buzzed, pub, unpack, receive, outbox, acts, onchange, onsubmit, resume, TOTAL, name: () => listName(set().themes) };
 };

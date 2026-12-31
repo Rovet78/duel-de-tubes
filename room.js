@@ -1,5 +1,7 @@
 // Salon à distance : messages chiffrés avec le code du salon, relayés par des serveurs MQTT publics.
 // On utilise les deux relais à la fois : si l'un tombe, l'autre suffit. Aucun compte, rien n'est stocké.
+// En plus, l'hôte ouvre une liaison directe (WebRTC) avec chaque invité : sur le même Wi-Fi, un buzz arrive en quelques
+// millisecondes. Si elle ne s'ouvre pas, les relais font tout, comme avant.
 const Room = (() => {
   const RELAYS = window.ROOM_RELAYS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', enc = new TextEncoder(), dec = new TextDecoder();
@@ -39,8 +41,38 @@ const Room = (() => {
     open();
     return { get ready() { return ready; }, send: d => ready && ws.readyState === 1 && ws.send(packet(0x30, d)), wake: () => { if (!ready || ws.readyState !== 1) { retry = 0; open(); } }, close: () => { dead = true; clearTimeout(timer); clearInterval(ping); setTimeout(() => ws?.close(), 200); } };
   };
+  // ---- Liaison directe ----
+  const ICE = window.ROOM_ICE || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+  const direct = (r, id, got) => {
+    const p = { id, pc: new RTCPeerConnection({ iceServers: ICE }), ch: null, born: Date.now(), get open() { return p.ch?.readyState === 'open'; } };
+    p.use = ch => { p.ch = ch; ch.binaryType = 'arraybuffer'; ch.onmessage = e => got(new Uint8Array(e.data)); ch.onopen = () => { r.tries.delete(id); r.change(); }; ch.onclose = () => drop(r, p); };
+    p.pc.onconnectionstatechange = () => { if (['failed', 'disconnected', 'closed'].includes(p.pc.connectionState)) drop(r, p); };
+    r.peers.set(id, p); return p;
+  };
+  const drop = (r, p) => { if (r.peers.get(p.id) === p) r.peers.delete(p.id); try { p.pc.close(); } catch {} };
+  // Description complète, chemins réseau compris : un seul message par sens.
+  const described = async pc => { if (pc.iceGatheringState !== 'complete') await new Promise(ok => { const t = setTimeout(ok, 1200); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); }); return pc.localDescription.sdp; };
+  // L'hôte appelle chaque invité qui se signale. Quatre essais, puis on reste sur les relais.
+  const call = async (r, id, got) => {
+    const old = r.peers.get(id), n = r.tries.get(id) || 0; if (!window.RTCPeerConnection || old && (old.open || Date.now() - old.born < 15000) || n > 3 || r.peers.size >= 30) return;
+    if (old) drop(r, old); r.tries.set(id, n + 1);
+    let p; try { p = direct(r, id, got); p.key = uid(); p.use(p.pc.createDataChannel('duel', { ordered: false })); await p.pc.setLocalDescription(await p.pc.createOffer()); r.send({ t: 'rtc', to: id, key: p.key, offer: await described(p.pc) }); } catch { if (p) drop(r, p); }
+  };
+  const signal = async (r, m, me, got) => {
+    if (m.to !== me || !window.RTCPeerConnection) return; let p = r.peers.get(m.id);
+    try {
+      if (m.answer) { if (r.host && p?.key === m.key && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: String(m.answer) }); return; }
+      if (!m.offer || r.host) return;
+      if (p) drop(r, p); p = direct(r, m.id, got); p.pc.ondatachannel = e => p.use(e.channel);
+      await p.pc.setRemoteDescription({ type: 'offer', sdp: String(m.offer) }); await p.pc.setLocalDescription(await p.pc.createAnswer()); r.send({ t: 'rtc', to: m.id, key: m.key, answer: await described(p.pc) });
+    } catch { if (p) drop(r, p); }
+  };
+  // Mesure du trajet et de l'écart d'horloge de chaque invité : l'hôte peut dire qui a appuyé le premier, pas seulement qui est arrivé le premier.
+  const timed = (r, m) => { const t = performance.now(), rtt = t - m.a; if (!(rtt >= 0 && rtt < 5000) || !Number.isFinite(m.c)) return; const l = r.times.get(m.id) || []; l.push({ rtt, off: m.c - (m.a + rtt / 2), t }); if (l.length > 5) l.shift(); r.times.set(m.id, l); };
+  const recent = id => (cur?.times.get(id) || []).filter(x => performance.now() - x.t < 15000);
+
   const join = async (code, me, onmsg, onchange) => {
-    leave(); const r = cur = { links: [], seen: new Set(), change: () => cur === r && onchange() };
+    leave(); const r = cur = { links: [], peers: new Map(), tries: new Map(), times: new Map(), host: false, seen: new Set(), change: () => cur === r && onchange() };
     const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('duel-de-tubes'), iterations: 100000 }, await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']), 384));
     const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
     if (cur !== r) return;
@@ -50,13 +82,26 @@ const Room = (() => {
         const m = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12))));
         if (cur !== r || m.id === me || r.seen.has(m.n)) return;
         r.seen.add(m.n); if (r.seen.size > 500) r.seen.delete(r.seen.values().next().value);
+        if (m.t === 'rtc') return void signal(r, m, me, got);
+        if (m.t === 'ping') return void (!r.host && r.send({ t: 'pong', a: m.a, c: performance.now() }, m.id));
+        if (m.t === 'pong') return void (r.host && timed(r, m));
+        if (m.t === 'hi' && r.host) call(r, m.id, got);
+        if (m.t === 'bye') { const p = r.peers.get(m.id); if (p) drop(r, p); }
         onmsg(m);
       } catch {}
     };
-    r.send = async m => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify({ ...m, id: me, n: uid() })))); const t = str(topic), p = new Uint8Array(t.length + 12 + c.length); p.set(t); p.set(iv, t.length); p.set(c, t.length + 12); r.links.forEach(l => l.send(p)); };
+    // Tout part par les deux chemins, le premier arrivé compte. only : la liaison directe avec ce téléphone suffit si elle est ouverte.
+    r.send = async (m, only) => { if (m.t === 'st') r.host = true; /* seul l'hôte envoie l'état */ const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify({ ...m, id: me, n: uid() })))); const t = str(topic), p = new Uint8Array(t.length + 12 + c.length); p.set(t); p.set(iv, t.length); p.set(c, t.length + 12);
+      const near = p.subarray(t.length), one = only && r.peers.get(only); r.peers.forEach(q => { if (q.open && (!only || q === one)) try { q.ch.send(near); } catch {} }); if (!one?.open) r.links.forEach(l => l.send(p)); };
     r.links = RELAYS.map(u => link(u, topic, r, got));
   };
-  const leave = () => { cur?.links.forEach(l => l.close()); cur = null; };
+  const leave = () => { cur?.links.forEach(l => l.close()); cur?.peers.forEach(p => { try { p.pc.close(); } catch {} }); cur = null; };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cur?.links.forEach(l => l.wake()); });
-  return { newCode, clean, uid, join, leave, send: m => cur?.send?.(m), get online() { return !!cur?.links.some(l => l.ready); } };
+  return { newCode, clean, uid, join, leave, send: m => cur?.send?.(m), get online() { return !!cur && (cur.links.some(l => l.ready) || [...cur.peers.values()].some(p => p.open)); },
+    probe: () => cur?.host && cur.send({ t: 'ping', a: performance.now() }),
+    near: id => !!cur?.peers.get(id)?.open,
+    // Trajet aller d'un invité, au pire de ses dernières mesures ; 120 ms si on ne sait pas.
+    lag: id => { const l = recent(id); return l.length ? Math.max(...l.map(x => x.rtt)) / 2 : 120; },
+    // Heure de l'hôte pour un instant noté par l'horloge de l'invité (mesure au trajet le plus court : la plus sûre).
+    when: (id, at) => { const l = recent(id), t = performance.now(); return l.length && Number.isFinite(at) ? Math.min(t, Math.max(t - 600, at - l.reduce((a, b) => (b.rtt < a.rtt ? b : a)).off)) : t - 60; } };
 })();
