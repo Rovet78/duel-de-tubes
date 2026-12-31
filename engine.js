@@ -11,9 +11,10 @@ const Engine = (() => {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   };
-  // Tirage dans un thème trié par popularité : les plus connues sortent plus souvent, un artiste revient deux fois au plus.
-  const sample = (list, n, rnd = Math.random) => {
-    const l = list.map((s, i) => [Math.pow(rnd(), 1 / (1 + 2 * (1 - i / list.length))), s]).sort((a, b) => b[0] - a[0]).map(x => x[1]), seen = {}, out = [], rest = [];
+  // Tirage dans un thème trié par popularité : les plus connues sortent plus souvent, un artiste revient deux fois au plus, les chansons des dernières parties sortent moins.
+  const id = s => (s[0] + '|' + s[1]).toLowerCase();
+  const sample = (list, n, rnd = Math.random, recent = []) => {
+    const old = new Set(recent), l = list.map((s, i) => [Math.pow(rnd(), 1 / ((1 + 2 * (1 - i / list.length)) * (old.has(id(s)) ? .3 : 1))), s]).sort((a, b) => b[0] - a[0]).map(x => x[1]), seen = {}, out = [], rest = [];
     for (const s of l) { const a = s[1].toLowerCase(); seen[a] = (seen[a] || 0) + 1; (seen[a] > 2 ? rest : out).push(s); }
     return [...out, ...rest].slice(0, n);
   };
@@ -46,7 +47,7 @@ const Engine = (() => {
   };
   const undo = g => {
     const last = g.log.pop(); if (!last) return;
-    g.wins[last[0]][last[1]] = null; delete g.scores[last.join('-')]; if (g.ballots) delete g.ballots[last.join('-')]; g.tally = [0, 0];
+    g.wins[last[0]][last[1]] = null; delete g.scores[last.join('-')]; if (g.ballots) delete g.ballots[last.join('-')]; if (g.times) delete g.times[last.join('-')]; g.tally = [0, 0];
   };
   // Partie entre amis : g.ballots['tour-duel'] = { joueur: [côté, vote double] }, g.names = { joueur: prénom }.
   const jokers = n => (n > 32 ? 3 : n > 16 ? 2 : 1);
@@ -63,6 +64,18 @@ const Engine = (() => {
     pairs.sort((x, y) => y[2] / y[3] - x[2] / x[3] || y[3] - x[3]); split.sort((x, y) => x.gap - y.gap || y.r - x.r || x.m - y.m);
     return { players: ids.map(id => [id, g.names?.[id] || 'Joueur']), pairs, follow, split: split.slice(0, 4).map(s => [s.p[0], s.p[1], s.who[0], s.who[1]]) };
   };
+  // Les adversaires déjà battus par une chanson, du premier tour au dernier.
+  const beaten = (g, i) => g.wins.flatMap((ms, r) => { const m = ms.indexOf(i), o = m < 0 ? null : pair(g, r, m).find(v => v !== i); return o === null || o === undefined ? [] : [o]; });
+  // Faits marquants : la plus grosse surprise (listes classées seulement), le choix le plus long, la durée. g.times['tour-duel'] = millisecondes.
+  const facts = g => {
+    const out = { duels: g.log.length, time: 0, upset: null, hard: null };
+    for (const [r, m] of g.log) {
+      const w = g.wins[r][m], p = pair(g, r, m), l = p[0] === w ? p[1] : p[0], t = g.times?.[r + '-' + m] || 0; out.time += t;
+      if (g.ranked && w - l >= Math.max(4, g.songs.length / 4) && w - l > (out.upset ? out.upset[0] - out.upset[1] : 0)) out.upset = [w, l];
+      if (t > 8000 && t > (out.hard?.[2] || 0)) out.hard = [w, l, t];
+    }
+    return out;
+  };
   const champion = g => g.wins[g.wins.length - 1][0];
   const roundName = (g, r) => { const n = g.wins[r].length; return n === 1 ? 'Finale' : n === 2 ? 'Demi-finales' : n === 4 ? 'Quarts de finale' : n + 'es de finale'; };
   // "Title - Artist" per line; the last " - " separates them.
@@ -73,6 +86,6 @@ const Engine = (() => {
       return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l, ''];
     }).filter(s => { const k = s.join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
   };
-  return { seedOrder, shuffle, sample, create, pair, next, choose, undo, jokers, jokersLeft, stats, champion, roundName, parse };
+  return { seedOrder, shuffle, sample, create, pair, next, choose, undo, jokers, jokersLeft, stats, beaten, facts, champion, roundName, parse };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

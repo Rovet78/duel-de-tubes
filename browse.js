@@ -59,7 +59,7 @@ const Browse = ({ S, esc, save, card }) => {
       if (pos !== to || t - touched < 90) tick = requestAnimationFrame(frame); else { tick = 0; dress(); if (S().year !== year) { S().year = year; save(); } }
     };
     const wake = () => { touched = performance.now(); if (!tick) { prev = 0; tick = requestAnimationFrame(frame); } };
-    box.scrollLeft = pos * STEP; place(); Covers.warm(years.slice(Math.max(0, pos - 8), pos + 9).map(front), 250);
+    box.scrollLeft = pos * STEP; place(); setTimeout(() => { if (box.isConnected) Covers.warm(years.slice(Math.max(0, at(year) - 6), at(year) + 7).map(front), 250); }, 900);
     box.addEventListener('scroll', wake, { passive: true }); box.addEventListener('pointerdown', () => { run++; box.style.scrollSnapType = ''; warm(); });
     box.addEventListener('click', e => { const y = e.target.closest('[data-y]')?.dataset.y; if (y) glide(+y, 420); });
     box.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key]; if (!d) return; e.preventDefault(); warm(); run++; box.scrollLeft = clamp(Math.round(box.scrollLeft / STEP) + d) * STEP; });

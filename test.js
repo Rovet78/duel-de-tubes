@@ -24,9 +24,20 @@ for (const t of T.BIG) { assert.equal(t.songs.length, 64, t.id); assert.equal(ne
   assert.deepEqual(st.pairs, [[0, 1, 2, 3], [0, 2, 0, 2], [1, 2, 0, 2]]); assert.deepEqual(st.follow, [[3, 3], [2, 3], [0, 2]]); assert.equal(st.split.length, 3);
   assert.equal(E.jokersLeft(h, 'a'), 0); assert.equal(E.jokersLeft(h, 'b'), 1); E.undo(h); E.undo(h); assert.equal(E.jokersLeft(h, 'a'), 1); assert.equal(E.stats(h).pairs[0][3], 1);
 }
+{ // adversaires battus, faits marquants, tirage sans répétition
+  const h = E.create('x', Array.from({ length: 8 }, (_, i) => ['t' + i, 'a' + i])); h.ranked = true; h.times = {};
+  while (E.next(h)) { const d = E.next(h); h.times[d.r + '-' + d.m] = d.r === 1 ? 20000 : 1000; E.choose(h, d.pair[0] > d.pair[1] ? 0 : 1); }
+  const w = E.champion(h), f = E.facts(h); assert.equal(w, 7); assert.equal(E.beaten(h, w).length, 3); assert(E.beaten(h, w).every(i => i !== w && i !== null)); assert.deepEqual(E.beaten(h, 0), []);
+  assert.deepEqual(f.upset, [7, 0]); assert.equal(f.hard[2], 20000); assert.equal(f.duels, 7); assert.equal(f.time, 45000);
+  E.undo(h); assert.equal(Object.keys(h.times).length, 6); assert.equal(E.beaten(h, 7).length, 2);
+  const by = E.create('x', Array.from({ length: 5 }, (_, i) => ['t' + i, 'a'])); while (E.next(by)) E.choose(by, 0); assert(E.beaten(by, E.champion(by)).length < 3); assert.equal(E.facts(by).upset, null);
+  const l = Array.from({ length: 200 }, (_, i) => ['t' + i, 'a' + i]), first = E.sample(l, 40), old = first.map(s => s.join('|')), again = n => { let k = 0; for (let i = 0; i < 40; i++) k += E.sample(l, 40, Math.random, n).filter(s => old.includes(s.join('|'))).length; return k; };
+  assert(again(old) < again([]) * .6); assert.equal(E.sample(l.slice(0, 20), 40, Math.random, old).length, 20);
+}
 console.log('OK');
 { // blind test
   const B = require('./blind.js'), { SONGS: all, THEMES, LIBRARY: L } = require('./library.js');
+  for (const q of ['Last Christmas par Wham', 'Last Christmas by Wham!', 'Last Christmas de Wham']) { const c = B.check(q, ['Last Christmas', 'Wham!']); assert(c.t && c.a, q); }
   assert.equal(new Set(all.map(s => s[2])).size, all.length); assert.equal(new Set(all.map(s => (s[0] + '|' + s[1]).toLowerCase())).size, all.length);
   assert(all.every(s => s[0] && s[1] && s[2] > 0 && s[3] >= 1960 && s[3] <= 2026 && 'fw'.includes(s[4])));
   assert.deepEqual(THEMES.map(t => t.k), Object.keys(L)); assert(Object.values(L).every(l => l.length > 15));

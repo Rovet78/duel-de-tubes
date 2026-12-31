@@ -72,5 +72,5 @@ const Player = (() => {
       set({ key, status: 'failed', why, url });
     }
   };
-  return { toggle, stop, clip, warm, links, match, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
+  return { toggle, stop, clip, warm, links, match, get time() { return state.status === 'playing' ? audio.currentTime : 0; }, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
 })();

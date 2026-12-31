@@ -18,7 +18,7 @@ const Fx = (() => {
     hide(); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
     const e = document.createElement('div'); e.className = 'splash' + (big ? ' big' : '');
     e.innerHTML = `${sides.map(([cover, ground]) => `<div class="half" style="${ground}">${cover}</div>`).join('')}<div class="band"><b></b><span></span></div>`;
-    e.querySelector('b').textContent = title; e.querySelector('.band span').textContent = sub; e.onclick = () => { e.style.pointerEvents = 'none'; e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: OUT, fill: 'forwards' }).finished.then(() => e.remove(), () => {}); }; box.append(e); off = setTimeout(hide, big ? 2300 : 1700);
+    e.querySelector('b').textContent = title; e.querySelector('.band span').textContent = sub; e.onclick = () => { e.style.pointerEvents = 'none'; e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: OUT, fill: 'forwards' }).finished.then(() => e.remove(), () => {}); }; box.append(e); off = setTimeout(hide, big ? 2100 : 1450);
   };
   const confetti = () => `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i * 53) % 900}ms;--c:${['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff4a1f', '#8fd6d2'][i % 6]};--s:${(i * 29) % 360}deg"></i>`).join('')}</div>`;
 
@@ -99,7 +99,7 @@ const Fx = (() => {
   const load = (src, cors) => new Promise(ok => { const i = new Image(), t = setTimeout(() => ok(null), 7000); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = () => { clearTimeout(t); ok(null); }; i.src = src; });
   // Vraie pochette, sinon la pochette dessinée.
   const cover = async (s, px, drawn) => { const m = !drawn && Covers.md5(s); return (m && await load(`https://cdn-images.dzcdn.net/images/cover/${m}/${px}x${px}-000000-80-0-0.jpg`, true)) || load('data:image/svg+xml,' + encodeURIComponent(Covers.svg(s).replace(/<image[^>]*>/, '').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" '))); };
-  // o : { bg, fg, top, art:[titre, artiste] ou covers:[…], title, sub, pct:{faces, value, text}, podium:[{name, score, i, rank}], grid:['2','1','0'], url }
+  // o : { bg, fg, top, art:[titre, artiste] ou covers:[…], title, sub, next:[chansons], pct:{faces, value, text}, podium:[{name, score, i, rank}], grid:['2','1','0'], url }
   const story = async o => {
     await Promise.all([document.fonts.load('800 80px Anybody', 'Aé'), document.fonts.load('600 40px Onest', 'Aé'), document.fonts.load('500 40px Onest', 'Aé')]).catch(() => {});
     const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), mix = a => o.fg === '#fff' ? `rgba(255,255,255,${a})` : `rgba(24,25,27,${a})`;
@@ -121,6 +121,11 @@ const Fx = (() => {
     if (o.pct) {
       y = Math.max(y + 20, 1330); x.fillStyle = mix(.12); rr(90, y, 900, 330, 56); x.fill(); const f = o.pct.faces; face(f[0][0], f[0][1], 235, y + 130, 76); face(f[1][0], f[1][1], 345, y + 130, 76);
       say(o.pct.value + ' %', y + 180, 150, 800, HEAD, o.fg, 700); say(clip(o.pct.text, 40, 820), y + 285, 40, 600, BODY);
+    }
+    // Les suivantes du tournoi, s'il reste la place sous le titre.
+    if (o.next?.length && !o.pct && y < 1500) {
+      const s = 200, g = 34, l = (W - o.next.length * (s + g) + g) / 2, t = Math.max(y + 90, 1500), im = await Promise.all(o.next.map(v => cover(v, 250))); say('Juste derrière', t - 28, 38, 600, BODY);
+      im.forEach((v, i) => { x.save(); rr(l + i * (s + g), t, s, s, 28); x.clip(); if (v) x.drawImage(v, l + i * (s + g), t, s, s); x.restore(); });
     }
     if (o.grid) { const n = o.grid.length > 10 ? 10 : 5, s = n > 5 ? 78 : 150, g = n > 5 ? 12 : 22, l = (W - n * s - (n - 1) * g) / 2; y += 50; o.grid.forEach((v, i) => { x.fillStyle = v === '2' ? '#ff4a1f' : v === '1' ? '#ffd36b' : mix(.18); rr(l + i % n * (s + g), y + Math.floor(i / n) * (s + g), s, s, s * .23); x.fill(); }); if (o.dare) say(o.dare, 1690, 76, 800, HEAD); }
     if (o.podium) {

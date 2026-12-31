@@ -35,7 +35,7 @@ const Blind = (() => {
     const T = titles(t), A = artists(a), wt = near(w, T), wa = near(w, A);
     let part = null, close = wt === 1 || wa === 1;
     for (let i = 1; i < w.length; i++) {
-      const l = w.slice(0, i), r = w.slice(i), lt = near(l, T), ra = near(r, A), la = near(l, A), rt = near(r, T);
+      const l = w.slice(0, i), r = w.slice(i), cut = r.length > 1 && /^(par|by|de|feat|ft)$/.test(r[0]) ? r.slice(1) : null, lt = near(l, T), ra = Math.max(near(r, A), cut ? near(cut, A) : 0), la = near(l, A), rt = near(r, T); // « Thriller par Michael Jackson »
       if ((lt === 2 && ra === 2) || (la === 2 && rt === 2)) return { t: true, a: true, near: false };
       // Moitié juste : l'artiste compte toujours, le titre seulement si le reste ressemble à l'artiste (« California Love » n'est pas « California »).
       const long = x => tight(x).length > 4;

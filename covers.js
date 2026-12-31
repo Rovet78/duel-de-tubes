@@ -40,14 +40,32 @@ const Covers = (() => {
   const id = s => { const k = key(s); if (!ids.has(k)) { let h = 7; for (const x of k) h = Math.imul(h, 31) + x.codePointAt(0) | 0; ids.set(k, 1000 + (h >>> 0) % 100000); } return ids.get(k); };
   // La vraie pochette se pose sur le dessin ; si elle manque, le dessin reste.
   // Sur un site normal elle vient de Deezer. Dans claude.ai, de pochettes.js, chargé après la page.
-  const image = (m, px = 500) => { const u = window.claude ? window.POCHETTES?.[m] && 'data:image/jpeg;base64,' + POCHETTES[m] : `https://cdn-images.dzcdn.net/images/cover/${m}/${px}x${px}-000000-80-0-0.jpg`; return u ? `<image href="${u}" x="-.6" y="-.6" width="101.2" height="101.2"/>` : ''; };
+  const link = (m, px) => `https://cdn-images.dzcdn.net/images/cover/${m}/${px}x${px}-000000-80-0-0.jpg`;
+  const image = (m, px = 500) => { const u = window.claude ? window.POCHETTES?.[m] && 'data:image/jpeg;base64,' + POCHETTES[m] : link(m, px); return u ? `<image href="${u}" x="-.6" y="-.6" width="101.2" height="101.2"/>` : ''; };
   const md5 = s => typeof DEEZER !== 'undefined' && DEEZER[key(s)]?.[1] || '';
   window.Covers_fill = () => document.querySelectorAll('svg.cover:not([data-m=""])').forEach(e => { if (!e.querySelector('image')) e.insertAdjacentHTML('beforeend', image(e.dataset.m)); });
   if (window.claude) { const t = document.createElement('script'); t.src = 'pochettes.js'; t.async = true; document.head.append(t); }
-  const draw = (s, px) => { const i = id(s), p = P[i % P.length]; return `<svg class="cover" data-m="${md5(s)}" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${b(0, 0, 100, 100, p[1])}${M[i % M.length](rng(i * 7919), p[2], p[3], s[0])}${md5(s) ? image(md5(s), px) : ''}</svg>`; };
+  const draw = (s, px, wait) => { const i = id(s), p = P[i % P.length]; return `<svg class="cover${wait ? ' wait' : ''}" data-m="${md5(s)}" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${b(0, 0, 100, 100, p[1])}${M[i % M.length](rng(i * 7919), p[2], p[3], s[0])}${md5(s) && !wait ? image(md5(s), px) : ''}</svg>`; };
   const svg = s => draw(s, 500), mini = s => draw(s, 250); // mini : vignettes, quatre fois plus légères
+  // Rayons de l'accueil : le dessin d'abord, la vraie pochette seulement quand on s'en approche. Elle arrive en fondu.
+  const have = new Set(), lazy = s => { const m = md5(s); return draw(s, 250, !!m && !window.claude && !have.has(m)); };
+  const fill = root => root.querySelectorAll('svg.wait').forEach(e => {
+    e.classList.remove('wait'); const m = e.dataset.m, i = new Image();
+    i.onload = () => { have.add(m); if (e.querySelector('image')) return; e.insertAdjacentHTML('beforeend', image(m, 250)); if (!matchMedia('(prefers-reduced-motion:reduce)').matches) e.lastElementChild.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }); };
+    i.src = link(m, 250);
+  });
+  // Un rayon proche de l'écran montre ses premières cartes ; les autres viennent dès qu'on le fait défiler.
+  let eye = null;
+  const watch = () => {
+    eye?.disconnect(); const rails = document.querySelectorAll('.rail'); if (!('IntersectionObserver' in window)) return rails.forEach(fill);
+    eye = new IntersectionObserver(l => l.forEach(x => {
+      if (!x.isIntersecting) return; const rail = x.target; eye.unobserve(rail); const edge = rail.getBoundingClientRect().right + 60;
+      [...rail.children].forEach(c => { if (c.getBoundingClientRect().left < edge) fill(c); });
+      const all = () => fill(rail); rail.addEventListener('scroll', all, { once: true, passive: true }); rail.addEventListener('pointerdown', all, { once: true }); rail.addEventListener('focusin', all, { once: true });
+    }), { rootMargin: '500px 0px' }); rails.forEach(r => eye.observe(r));
+  };
   // Télécharge d'avance les pochettes des écrans suivants.
-  const warm = (list, px = 500) => { if (!window.claude) list.forEach(s => { const m = md5(s); if (m) new Image().src = `https://cdn-images.dzcdn.net/images/cover/${m}/${px}x${px}-000000-80-0-0.jpg`; }); };
+  const warm = (list, px = 500) => { if (!window.claude) list.forEach(s => { const m = md5(s); if (m) new Image().src = link(m, px); }); };
   // Fond de l'écran : couleur tirée de la pochette. Deux fonds trop proches : le second prend l'autre couleur de sa pochette.
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
@@ -57,5 +75,5 @@ const Covers = (() => {
   const ground = s => style(cols(s)[0]);
   const grounds = (a, b) => { const [a1, a2] = cols(a), [b1, b2] = cols(b); const p = [[a1, b1], [a1, b2], [a2, b1]].find(x => far(...x) > 75) || [a1, b2]; return p.map(style); };
   const gap = (a, b) => far(cols(a)[0], cols(b)[0]);
-  return { svg, mini, warm, md5, ground, grounds, gap };
+  return { svg, mini, lazy, fill, watch, warm, md5, ground, grounds, gap };
 })();
