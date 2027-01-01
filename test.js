@@ -70,8 +70,15 @@ console.log('OK');
   assert.deepEqual(B.daily(L, '2027-01-02'), B.daily(L, '2027-01-02')); assert.notDeepEqual(B.daily(L, '2027-01-02'), B.daily(L, '2027-01-03')); assert.equal(new Set(B.daily(L, '2027-01-02').map(s => s[2])).size, 10);
   assert.equal(B.streak(null, '2027-01-01'), 1); assert.equal(B.streak({ day: '2026-12-31', streak: 4 }, '2027-01-01'), 5); assert.equal(B.streak({ day: '2026-12-30', streak: 4 }, '2027-01-01'), 1);
   const P = { a: B.player('A'), b: B.player('B') }; let r;
-  for (let i = 0; i < 3; i++) r = B.settle(P, { a: { t: 1, a: 1, ms: 5 }, b: { t: 1, ms: 1 } }, i === 2);
+  for (let i = 0; i < 3; i++) r = B.settle(P, { a: { t: 1, a: 1, ms: 5 }, b: { t: 1, ms: 1 } }, i === 2 ? 2 : 1);
   assert.equal(r.a.gain, 8); assert.equal(P.a.score, 14); assert.equal(P.b.score, 4); assert.deepEqual(B.ranking([{ score: 1 }, { score: 3 }, { score: 3 }]).map(p => p.rank), [1, 1, 3]);
+}
+{
+  const B = require('./blind.js');
+  // équipes : chacun garde la sienne, les autres équilibrent ; un numéro qui n'existe plus est remplacé
+  assert.deepEqual(B.sides(['a', 'b', 'c', 'd'], 2), { a: 0, b: 1, c: 0, d: 1 }); assert.deepEqual(B.sides(['a', 'b', 'c'], 2, { b: 0, c: 0 }), { a: 1, b: 0, c: 0 }); assert.deepEqual(B.sides(['a', 'b'], 2, { a: 3, b: 1 }), { a: 0, b: 1 });
+  // bruits : le choix de chacun est gardé, les autres en ont un différent tant qu'il en reste
+  assert.deepEqual(B.noises([null, 0, null, 5], 12), [1, 0, 2, 5]); assert.equal(new Set(B.noises(Array(12).fill(null), 12)).size, 12); assert(B.noises(Array(20).fill(null), 12).every(k => k >= 0 && k < 12)); assert.deepEqual(B.noises([99, -1], 12), [0, 1]);
 }
 console.log('OK blind test');
 (async () => { // hors ligne : la nouvelle page ne remplace l'ancienne que si tous ses fichiers sont là

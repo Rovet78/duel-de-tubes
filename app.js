@@ -106,7 +106,7 @@ const views = {
     <fieldset><legend>Temps pour voter</legend>${seg('timer', [[0, 'Libre'], [40, '40 s'], [20, '20 s']], s.timer || 0)}</fieldset>
     ${songList(s, count)}<p class="rule"><span class="x2">×2</span>${rule(count)}</p>` });
   },
-  room: () => `<div class="wrap lobby"><div class="top"><button data-do="quit">Quitter</button><h2>${live ? 'Tu es dans la partie' : 'Un instant'}</h2></div>${live ? `<div class="ticket" style="${Covers.ground([live.list, ''])}"><div class="tt big"><p>${esc(live.people[0]?.name || 'L’hôte')} a choisi</p><h3>${esc(live.list)}</h3></div></div>` : ''}<p class="lead" data-state role="status">${esc(stateText())}</p>${live ? `<section><h2>Joueurs</h2><ul class="people" data-people>${peopleList()}</ul>${Fx.dock()}</section>${live.kind === 'blind' ? BT.waiting(live) : `<p class="rule"><span class="x2">×2</span>${rule(live.count)}</p>`}` : ''}</div>`,
+  room: () => `<div class="wrap lobby"><div class="top"><button data-do="quit">Quitter</button><h2>${live ? 'Tu es dans la partie' : 'Un instant'}</h2></div>${live ? `<div class="ticket" style="${Covers.ground([live.list, ''])}"><div class="tt big"><p>${esc(live.people[0]?.name || 'L’hôte')} a choisi</p><h3>${esc(live.list)}</h3></div></div>` : ''}<p class="lead" data-state role="status">${esc(stateText())}</p>${live ? `<section><h2>Joueurs</h2><ul class="people" data-people>${peopleList()}</ul>${Fx.dock()}</section>${live.kind === 'blind' ? `<div data-wait>${BT.waiting(live)}</div>` : `<p class="rule"><span class="x2">×2</span>${rule(live.count)}</p>`}` : ''}</div>`,
   btset: () => BT.setup(), bt: () => BT.view(),
   duel() {
     const g = G(), far = guest() || hosting(), gr = Covers.grounds(...Engine.next(g).pair.map(song)), d = Engine.next(g), done = g.log.length;
@@ -301,7 +301,7 @@ const put = (sel, html) => document.querySelectorAll(sel).forEach(e => { if (e._
 // Barre du bas : elle monte quand on fait un premier choix.
 const fillBar = (sel, html) => { const e = document.querySelector(sel), was = e?.innerHTML; put(sel, html); if (e && !was && html && !Fx.calm()) e.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' }); };
 const inLobby = () => S.view === 'lobby' || S.view === 'btset';
-const peopleList = () => voters().map((p, i) => `<li>${face1(p.name, i)}<span>${esc(p.name)}${p.id === S.me.id ? ' (toi)' : ''}</span></li>`).join('') + (inLobby() && !people.size ? '<li class="empty"><span class="av" aria-hidden="true">+</span><span>Ton ami</span></li>' : '');
+const peopleList = () => (S.view === 'btset' || guest() && live?.kind === 'blind') && BT.squads() || voters().map((p, i) => `<li>${face1(p.name, i)}<span>${esc(p.name)}${p.id === S.me.id ? ' (toi)' : ''}</span></li>`).join('') + (inLobby() && !people.size ? '<li class="empty"><span class="av" aria-hidden="true">+</span><span>Ton ami</span></li>' : '');
 const ballots = () => voters().map((p, i) => face1(p.name, i).replace('class="av"', `class="av${p.voted ? ' in' : ''}"`)).join('');
 const inviteUrl = () => location.origin + location.pathname + '#' + S.room.code;
 // Le dessin du QR code n'est chargé que pour un salon.
@@ -340,11 +340,11 @@ const marks = () => {
   document.querySelectorAll('.side').forEach(e => { const k = +e.dataset.side; e.classList.toggle('mine', !rv && mine === k); e.classList.toggle('won', !!rv && rv.side === k); e.classList.toggle('lost', !!rv && rv.side !== k); });
   document.querySelectorAll('[data-vote]').forEach(e => { const k = +e.dataset.vote; e.innerHTML = rv ? `<span class="faces">${rv.names[k].map(n => face1(n, seat(n))).join('')}</span>${rv.names[k].length ? rv.names[k].map((n, i) => esc(n) + (rv.dbl[k][i] ? ' <b class="x2">×2</b>' : '')).join(', ') : 'Aucun vote'}` : mine === k ? (dbl ? 'Ton choix, compte double' : 'Ton choix') : ''; });
 };
-const patch = () => { document.querySelectorAll('[data-state]').forEach(e => { const t = stateText(); if (e.textContent !== t) e.textContent = t; }); put('[data-people]', peopleList()); if (S.room?.open) put('[data-crew]', crew()); if (inLobby() && S.room) { put('[data-foot]', salonFoot()); put('[data-dock]', people.size ? Fx.dock() : ''); } document.querySelectorAll('[data-ballots]').forEach(e => { e.innerHTML = ballots(); }); document.querySelectorAll('[data-act]').forEach(e => { const h = action(); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }); marks(); };
+const patch = () => { document.querySelectorAll('[data-state]').forEach(e => { const t = stateText(); if (e.textContent !== t) e.textContent = t; }); put('[data-people]', peopleList()); if (guest() && live?.kind === 'blind') put('[data-wait]', BT.waiting(live)); if (S.room?.open) put('[data-crew]', crew()); if (inLobby() && S.room) { put('[data-foot]', salonFoot()); put('[data-dock]', people.size ? Fx.dock() : ''); } document.querySelectorAll('[data-ballots]').forEach(e => { e.innerHTML = ballots(); }); document.querySelectorAll('[data-act]').forEach(e => { const h = action(); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }); marks(); };
 const pack = g => ({ name: g.name, songs: g.songs, slots: g.slots, wins: g.wins, scores: g.scores, done: g.log.length, uid: g.uid, turn: g.turn || 0, stats: Engine.next(g) ? null : Engine.stats(g) });
 // Hôte : envoie l'état complet à chaque changement, puis régulièrement au cas où un message se perd.
-const tell = () => { if (S.room?.role === 'host' && S.room.kind === 'blind') return Room.send({ t: 'st', kind: 'blind', list: BT.name(), game: null, bt: S.bt ? BT.pub() : null, people: voters(), reveal: null, pick: S.view === 'home' && !S.bt }); if (S.room?.role === 'host') Room.send({ t: 'st', pick: S.view === 'home' && !!S.room.open, list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal, left: due ? Math.max(1, due - Date.now()) : 0, count: S.setup ? (S.setup.size && S.setup.size < S.setup.songs.length ? S.setup.size : S.setup.songs.length) : 0 }); };
-const hello = () => Room.send({ t: 'hi', name: S.me.name, vote: myVote, bt: BT.outbox() });
+const tell = () => { if (S.room?.role === 'host' && S.room.kind === 'blind') return Room.send({ t: 'st', kind: 'blind', list: BT.name(), game: null, bt: S.bt ? BT.pub() : null, lob: S.bt ? null : BT.lobby(), people: voters(), reveal: null, pick: S.view === 'home' && !S.bt }); if (S.room?.role === 'host') Room.send({ t: 'st', pick: S.view === 'home' && !!S.room.open, list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal, left: due ? Math.max(1, due - Date.now()) : 0, count: S.setup ? (S.setup.size && S.setup.size < S.setup.songs.length ? S.setup.size : S.setup.songs.length) : 0 }); };
+const hello = () => Room.send({ t: 'hi', name: S.me.name, vote: myVote, bt: BT.outbox(), ...BT.sign() });
 const last = new Map(); // dernière réaction de chacun
 const text = (s, n) => String(s ?? '').slice(0, n);
 // Les données d'un autre téléphone sont vérifiées avant usage.
@@ -365,7 +365,7 @@ const unpack = m => {
     const d = Engine.next(game); if (d && d.pair.some(v => v === null)) throw 0;
   }
   const rv = m.reveal && { side: m.reveal.side ? 1 : 0, tie: !!m.reveal.tie, names: [0, 1].map(k => m.reveal.names[k].slice(0, 40).map(s => text(s, 20))), dbl: [0, 1].map(k => (m.reveal.dbl?.[k] || []).slice(0, 40).map(Boolean)) };
-  return { pick: !!m.pick, kind: m.kind === 'blind' ? 'blind' : 'duel', bt: m.bt ? BT.unpack(m.bt) : null, host: text(m.id, 40), list: text(m.list, 80), game, reveal: rv || null, people: m.people.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), voted: !!p.voted, left: int(p.left, 9) || 0 })), left: int(m.left, 120001) || 0, count: int(m.count, 129) || 32 };
+  return { pick: !!m.pick, kind: m.kind === 'blind' ? 'blind' : 'duel', bt: m.bt ? BT.unpack(m.bt) : null, lob: m.lob ? BT.unlob(m.lob) : null, host: text(m.id, 40), list: text(m.list, 80), game, reveal: rv || null, people: m.people.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), voted: !!p.voted, left: int(p.left, 9) || 0 })), left: int(m.left, 120001) || 0, count: int(m.count, 129) || 32 };
 };
 const heard = m => {
   if (typeof m.id !== 'string' || !/^[0-9a-f]{16}$/.test(m.id)) return; // forme de Room.uid()
@@ -375,9 +375,9 @@ const heard = m => {
     if (m.t === 'bye') { people.delete(m.id); patch(); tell(); return settle(); }
     if (m.t !== 'hi' || (!people.has(m.id) && people.size >= 30)) return;
     const old = people.get(m.id), v = m.vote && [0, 1].includes(m.vote.v) ? m.vote : null;
-    const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, x: !!v?.x, missed: 0 };
-    people.set(m.id, p); if (S.bt && !S.bt.solo) BT.heard(m.id, m.bt);
-    if (!old || old.name !== p.name || old.key !== p.key || old.v !== p.v || old.x !== p.x) { patch(); tell(); settle(); }
+    const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, x: !!v?.x, missed: 0, bz: Number.isInteger(m.bz) && m.bz >= 0 && m.bz < Fx.NOISES.length ? m.bz : null }, moved = BT.signed(m.id, m);
+    if (moved) save(); people.set(m.id, p); if (S.bt && !S.bt.solo) BT.heard(m.id, m.bt);
+    if (!old || old.name !== p.name || old.key !== p.key || old.v !== p.v || old.x !== p.x || moved) { patch(); tell(); settle(); }
     return;
   }
   if (S.room?.role !== 'guest') return;
@@ -504,7 +504,7 @@ const acts = {
   }
 };
 const BR = Browse({ S: () => S, esc, save, card });
-const BT = BlindUI({ BR, S: () => S, esc, text, people, guest, live: () => live, save, go, render, tell, hello, ticket, peopleList, stateText, openRoom, closeRoom: () => closeRoom(), arm, armed: () => armed, avatar: face1, salon, seg, pickBar, fillBar, card, foot, site, heardCover });
+const BT = BlindUI({ BR, patch: () => patch(), S: () => S, esc, text, people, guest, live: () => live, save, go, render, tell, hello, ticket, peopleList, stateText, openRoom, closeRoom: () => closeRoom(), arm, armed: () => armed, avatar: face1, salon, seg, pickBar, fillBar, card, foot, site, heardCover });
 Object.assign(acts, BT.acts);
 app.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) acts[b.dataset.do](b); });
 // Clavier, sur ordinateur : une flèche choisit, espace écoute les deux. Dans les buzzers, espace buzze.

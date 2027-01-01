@@ -73,19 +73,28 @@ const Blind = (() => {
   // Suite de jours joués : 'AAAA-MM-JJ' de la dernière partie et d'aujourd'hui.
   const streak = (prev, day) => (prev && Math.round((Date.parse(day) - Date.parse(prev.day)) / 864e5) === 1 ? prev.streak + 1 : 1);
   const player = name => ({ name, score: 0, titles: 0, artists: 0, fast: 0, streak: 0, best: 0 });
-  // Fin d'une chanson en mode écrit. round = { joueur: { t, a, ms } }. Renvoie les gains.
-  const settle = (players, round, last) => {
+  // Fin d'une chanson en mode écrit. round = { joueur: { t, a, ms } }, mult : points multipliés en finale. Renvoie les gains.
+  const settle = (players, round, mult = 1) => {
     const ids = Object.keys(players), full = ids.filter(i => round[i]?.t && round[i]?.a).sort((x, y) => round[x].ms - round[y].ms), res = {};
     for (const i of ids) {
       const p = players[i], r = round[i] || {}, all = !!(r.t && r.a), fast = ids.length > 1 && full[0] === i;
       p.streak = all ? p.streak + 1 : 0; p.best = Math.max(p.best, p.streak); p.titles += +!!r.t; p.artists += +!!r.a; p.fast += +fast;
-      const fire = p.streak >= 3, gain = (+!!r.t + +!!r.a + +fast + +fire) * (last ? 2 : 1);
+      const fire = p.streak >= 3, gain = (+!!r.t + +!!r.a + +fast + +fire) * mult;
       p.score += gain; res[i] = { t: !!r.t, a: !!r.a, fast, fire, gain };
     }
     return res;
   };
   // Classement avec ex æquo : 1, 1, 3…
   const ranking = list => { const l = [...list].sort((a, b) => b.score - a.score); return l.map(p => ({ ...p, rank: 1 + l.filter(q => q.score > p.score).length })); };
-  return { check, pool, draw, daily, streak, player, settle, ranking };
+  // Équipes : chacun garde la sienne, les autres rejoignent la plus petite. had = { joueur: numéro d'équipe }.
+  const sides = (ids, n, had = {}) => {
+    const out = {}, size = Array(n).fill(0), ok = t => Number.isInteger(t) && t >= 0 && t < n;
+    for (const i of ids) if (ok(had[i])) size[out[i] = had[i]]++;
+    for (const i of ids) if (out[i] === undefined) size[out[i] = size.indexOf(Math.min(...size))]++;
+    return out;
+  };
+  // Un bruit de buzz par joueur : son choix, sinon le premier que personne n'a pris.
+  const noises = (picks, n) => { const free = [...Array(n).keys()].filter(k => !picks.includes(k)); let i = 0; return picks.map(k => (Number.isInteger(k) && k >= 0 && k < n ? k : free.length ? free[i++ % free.length] : 0)); };
+  return { check, pool, draw, daily, streak, player, settle, ranking, sides, noises };
 })();
 if (typeof module !== 'undefined') module.exports = Blind;

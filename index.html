@@ -307,6 +307,12 @@ body:has(#bt){background:#1b1c1f;background:color-mix(in oklab,var(--song,#26282
 /* passage Tournoi / Blind test sans quitter l'accueil : un simple fondu */
 .tabbed.enter .wrap>:not(.tabs,.top){animation:fade .18s var(--out) backwards}
 @media(prefers-reduced-motion:reduce){.conf{display:none}.onde{transition:none!important}body:has(#bt){transition:none}*{animation:none!important;transition:none!important}.king::before,.final .side::before,.num::before,.buzz::before{animation:none!important}.buzz::before{opacity:0}.lucky::after,.theme::after{transition:none!important}.fly{animation:fade .3s!important}.enter .wrap{animation:fade .2s!important}}@keyframes fade{from{opacity:0}}
+/* Blind test : réglages rangés, équipes, bruits de buzz, finale */
+.folds{display:grid;gap:10px;margin-bottom:24px}.fold{background:var(--soft);border-radius:18px}.fold summary{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 18px;cursor:pointer;list-style:none;border-radius:18px;touch-action:manipulation}.fold summary::-webkit-details-marker{display:none}.fold summary b{flex:none}.fold summary span{flex:1;text-align:right;color:var(--mute);line-height:1.25}.fold summary::after{content:"";flex:none;width:9px;height:9px;border:solid var(--mute);border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .22s var(--out)}.fold[open] summary::after{transform:translateY(3px) rotate(225deg)}.fold>div{padding:8px 18px 18px}.fold fieldset:last-child{margin:0}.fold .seg span{background:var(--bg)}.fold .seg input:checked+span{background:var(--ink)}
+.noises{margin:22px 0}.noises h3{font:600 1em/1.4 Onest,system-ui,sans-serif;letter-spacing:0;font-stretch:100%;margin:0 0 8px}.noises p{margin-top:8px}.noises button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.squad{flex:1 1 100%;display:block!important;background:var(--a);color:#18191b;border-radius:20px;padding:6px 8px 6px 16px}.squad:has(.in){padding-bottom:12px}.people:has(.squad){gap:10px}.squad .join{width:100%;justify-content:space-between;background:none!important;padding:6px 8px 6px 0;text-align:left;min-height:48px;display:flex;align-items:center}.squad .join b{font:800 22px/1.1 Anybody,sans-serif;font-stretch:115%}.squad .join span{white-space:nowrap;font-size:15px;padding:7px 12px;border-radius:10px;background:#18191b;color:#fff}.squad .join[aria-pressed=true] span{background:none;color:#18191b}.in{display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center}.in button,.in span{background:#ffffff8c;border-radius:12px;padding:8px 14px;font-weight:600}.band span{text-wrap:balance}[data-do=btmix]{margin-top:10px}.sum{margin-top:20px}.sum fieldset{margin:0}
+.board .crews{display:flex;gap:8px;border:0;min-height:0;padding:10px 0 8px}.crews div{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--a);color:#18191b;border-radius:14px;padding:9px 12px;font-weight:600}.crews span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crews b{font:800 23px/1 Anybody,sans-serif;font-variant-numeric:tabular-nums}.crews:has(:nth-child(3)) div{flex-direction:column;gap:3px;padding:8px 4px 9px;font-size:15px}.crews .me{box-shadow:inset 0 0 0 3px #18191b}.floor .has small{display:block;font:600 17px/1.3 Onest,system-ui,sans-serif;letter-spacing:0;margin-top:6px}
+#bt:has(.prog) .vote{min-height:2.7em}.sc .neg{background:var(--soft);color:var(--ink)}.judge small{font-size:15px;font-weight:800;opacity:.72}.trail .f:not([class*=g]):not(.at){background:color-mix(in srgb,var(--go) 42%,var(--line))}
 </style></head><body>
 <main id="app"></main>
 <script>
@@ -321,12 +327,12 @@ try { const s = JSON.parse(localStorage.getItem('duel-de-tubes') || '{}'); if ([
 <script src="library.js?v=904490d6"></script>
 <script src="covers.js?v=4ece372e"></script>
 <script src="engine.js?v=581a8a24"></script>
-<script src="blind.js?v=bb4b9c91"></script>
-<script src="blind-ui.js?v=f85c7134"></script>
+<script src="blind.js?v=2738fa3e"></script>
+<script src="blind-ui.js?v=d18dae1c"></script>
 <script src="browse.js?v=38e90773"></script>
 <script src="room.js?v=47cf0187"></script>
-<script src="plus.js?v=6463dc0a"></script>
+<script src="plus.js?v=07ca68fa"></script>
 <script src="player.js?v=aeb7da7c"></script>
-<script src="app.js?v=a8ef3db5"></script>
+<script src="app.js?v=4f22f544"></script>
 <script>if ('serviceWorker' in navigator && !window.claude && (location.protocol === 'https:' || location.search === '?sw')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body></html>

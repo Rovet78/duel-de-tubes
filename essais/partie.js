@@ -1,7 +1,7 @@
 // Vraies parties jouées toutes seules. Tout : node essais/partie.js      Un seul scénario : node essais/partie.js points
 // Les captures d'écran vont dans essais/captures/<scénario>/ : à regarder après chaque changement de design.
 const path = require('path'), { spawn } = require('child_process'), { bench, wait } = require('./outils.js');
-const ALL = ['points', 'temps', 'tele', 'solo'], only = process.argv[2];
+const ALL = ['points', 'temps', 'tele', 'solo', 'regles'], only = process.argv[2];
 
 if (!only) {
   Promise.all(ALL.map(s => new Promise(r => { let t = ''; const p = spawn(process.execPath, [__filename, s]); p.stdout.on('data', d => { t += d; }); p.stderr.on('data', d => { t += d; }); p.on('close', c => { console.log(`— ${s}\n${t.trim()}`); r(c); }); }))).then(l => { const bad = l.filter(Boolean).length; console.log(bad ? `\n${bad} scénario(s) en échec` : '\nOK parties'); process.exit(bad ? 1 : 0); });
@@ -54,6 +54,18 @@ else (async () => {
     if (only === 'solo') {
       const H = await b.phone('solo'); await H.shot('accueil'); await theme(H); await H.click('[data-do=btsolo]'); await wait(300); await H.click('[data-do=btbegin]'); ok(await H.until(`document.querySelector('.is-play')`), 'solo démarre'); await wait(800); await H.shot('musique');
       await H.click('[data-do=btshow]'); await wait(900); await H.shot('reponse'); ok(await H.js(`document.querySelector('[data-sleeve] img')?.naturalWidth>0`), 'pochette affichée');
+    }
+    if (only === 'regles') {
+      // Équipes, malus, bruits choisis et finale courte dès la première chanson (trois chansons, trois en finale).
+      const H = await b.phone('Alex'), set = (p, n, v) => p.js(`(()=>{const e=document.querySelector('[name=${n}][value="${v}"]');e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}))})()`), squads = g => g.js(`[...document.querySelectorAll('.squad')].map(s=>[...s.querySelectorAll('.in>*')].map(x=>x.textContent.replace(' (toi)','')).sort().join('+')).join('|')`), teams = g => g.js(`[...document.querySelectorAll('.crews b')].map(x=>x.textContent).join('|')`);
+      await H.js(`(()=>{const k='duel-de-tubes',s=JSON.parse(localStorage.getItem(k)||'{}');s.btSet={n:4,secs:30};localStorage.setItem(k,JSON.stringify(s))})()`); await H.js('location.reload()').catch(() => {}); await wait(900); await theme(H); await H.click('[data-do=btroom]'); await wait(200);
+      await H.js(`(()=>{const i=document.querySelector('#hname');i.value='Alex';i.dispatchEvent(new Event('input',{bubbles:true}))})()`); for (const [n, v] of [['btmode', 'gm'], ['btteams', 2], ['btpen', 1], ['btfin', 3], ['btclip', 3], ['btfx', 2]]) await set(H, n, v);
+      const code = await H.js(`document.querySelector('.bigcode').textContent`), [A, B] = await Promise.all(['Léa', 'Max'].map(async n => { const g = await b.phone(n, '#' + code); await g.until(`document.querySelector('#jname')`); await g.js(`document.querySelector('#jname').value='${n}'`); await g.click('#join .go'); await g.until(`document.querySelector('.squad')`); return g; })), l = [H, A, B];
+      for (const g of [A, B]) await g.click('[data-do=btteam][data-t="1"]'); await wait(900); ok(await squads(H) === 'Alex|Léa+Max' && await squads(A) === 'Alex|Léa+Max', 'chacun choisit son équipe'); await A.click('[data-do=btbzz][data-k="9"]'); ok(await A.js(`document.querySelector('[data-do=btbzz][aria-pressed=true]').textContent`) === 'Canard', 'bruit de buzz choisi'); await Promise.all([H.shot('salon'), A.shot('invite')]); await wait(2500);
+      await H.click('[data-do=btbegin]'); await Promise.all(l.map(g => g.until(ready))); await wait(600); ok(!(await A.js(`document.querySelector('.crews').offsetParent`)), 'scores des équipes cachés pendant la musique'); await A.buzz(); await H.size(320, 568); await wait(200); await Promise.all([H.shot('petit-maitre'), B.shot('parole')]);
+      ok(await H.js(`document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.floor .judge').getBoundingClientRect().bottom<=innerHeight`), 'petit téléphone : boutons du maître visibles'); await H.click('.floor [data-k=no]'); await wait(500); ok(await teams(B) === '0|−1', 'malus d’un point pour l’équipe'); ok(await B.js(`document.querySelector('.buzz').disabled`) && await H.js(`!document.querySelector('.buzz').disabled`), 'toute l’équipe est bloquée, pas l’autre');
+      await H.size(1280, 720); await H.buzz(); await wait(200); await H.shot('tele'); ok(await H.js(`document.documentElement.scrollHeight<=innerHeight+1`), 'télé : sans défilement'); await H.click('.floor [data-k=ta]'); await wait(700); ok(await teams(A) === '2|−1', 'les deux : 2 points pour l’équipe');
+      await H.size(390, 844); await H.click('[data-do=btnext]'); await wait(900); await A.shot('finale'); ok(await A.js(`/Manche finale/.test(document.querySelector('[data-info]').textContent)`), 'finale annoncée'); await A.until(ready); ok(await A.until(`document.querySelector('.bstage.over')`, 6000), 'extrait de 3 s'); await B.buzz(); await H.click('.floor [data-k=t]'); await wait(700); ok(await teams(A) === '2|1', 'points doublés en finale');
     }
     ok(!b.errors.length, 'aucune erreur JavaScript' + (b.errors.length ? ' : ' + b.errors.join('\n') : ''));
   } catch (e) { ok(false, e.message); }
