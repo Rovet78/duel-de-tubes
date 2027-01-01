@@ -35,7 +35,7 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Celui qui a buzzé voit tout son écran en vert avec « À toi ! ». Les autres le voient en rouge avec « Léa a la parole ».
 - Le maître du jeu joue et buzze aussi. Lui seul donne les points : Le titre, L'artiste, Les deux ou Raté.
 - Pour vérifier avant de noter, il touche la pochette pendant que quelqu'un a la parole : elle se retourne chez lui seul, et tous les autres lisent « Alex a retourné la pochette ». S'il a regardé et que la réponse est ratée, il ne peut plus buzzer sur cette chanson.
-- Dès qu'il donne des points, la réponse et la pochette s'affichent en même temps sur tous les écrans. Après « Raté », la main passe aux autres.
+- Dès que le titre **et** l'artiste sont trouvés, la réponse et la pochette s'affichent en même temps sur tous les écrans. Si une seule moitié est trouvée, elle s'affiche partout, la musique reprend (dix secondes au moins) et tout le monde peut buzzer pour l'autre moitié. Après « Raté », la main passe aux autres.
 - Temps écoulé : rien ne se révèle tout seul. On peut encore buzzer, et le maître a un bouton « Révéler la réponse ».
 - Le buzz doit rester instantané : l'appui répond sur `pointerdown`, sans attendre le réseau.
 - Pas d'indice sur la pochette avant la réponse dans ce mode.
@@ -45,9 +45,14 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - **Raté au buzzer** : 0, −1 (par défaut) ou −2 points, score négatif possible, jamais multiplié en finale.
 - **Bruit du buzz** : douze bruits, chacun choisit le sien dans le salon ; sans choix, le jeu en donne un différent à chacun. On peut le couper.
 - **Équipes** : non (par défaut), 2, 3 ou 4. Chacun touche l'équipe qu'il rejoint, l'hôte déplace les joueurs ou mélange. Après un raté, toute l'équipe est bloquée, ou seulement le joueur. Les scores des équipes se cachent pendant la musique, comme les autres.
-- **Manche finale** : 0, 1, 3 (par défaut) ou 5 chansons, extraits de 3, 5 (par défaut), 10 s ou normaux, points ×1, ×2 (par défaut) ou ×3. À l'écrit, il reste dix secondes après l'extrait pour taper.
+- **Manche finale** : 0, 1, 3 (par défaut) ou 5 chansons, extraits de 3, 5, 10 s ou normaux (par défaut), points ×1, ×2 (par défaut) ou ×3. À l'écrit, il reste dix secondes après l'extrait pour taper.
+
+## Extraits et fin de partie
+- Le chrono suit la musique (`follow` dans `blind-ui.js`) : un départ en retard ou une coupure du réseau ne raccourcit plus l'extrait, 8 s rendues au plus. Deezer fournit 30 s par chanson, pas davantage.
+- Podium : les marches montent de la troisième à la première, puis le nom du gagnant arrive. Bouton « Menu » en fin de partie : l'hôte garde son salon, un invité confirme puis quitte.
 
 ## Design voulu
+- Un nom de classe CSS court (`.cap`, `.in`, `.step`…) sert souvent ailleurs : toujours le limiter à son écran (`.squad .in`). Deux oublis ont déjà cassé les cartes des thèmes et le tableau du tournoi.
 - Premium, classe et simple. Garder l'identité du site : polices Anybody et Onest, orange `#ff4a1f`.
 - Buzzer : gros bouton rond **vu de dessus**, animé, vert à l'appui. Pas de buzzer dessiné de face, pas de « BUZZ » géant.
 - Pendant la musique : la musique en plein écran, sans les scores. Les scores et les boutons de points n'apparaissent qu'après un buzz.
