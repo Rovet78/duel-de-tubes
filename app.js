@@ -72,15 +72,30 @@ const allLists = () => [...BIG, ...TOPS, ...S.custom];
 const listOf = id => { const k = id.startsWith('t:') && id.slice(2); return k ? LIBRARY[k] && { id, name: BR.OF.get(k).full, songs: LIBRARY[k], theme: k } : allLists().find(x => x.id === id); };
 const pickAttrs = k => `data-do="choose" data-id="t:${k}"`, pickOn = k => S.pick === 't:' + k;
 
+// Thème touché sur l'accueil : il attend en haut, au-dessus de « Seul » et « Avec des amis », qui lancent alors la partie avec lui.
+let picked = '';
+const avec = () => (picked ? `<b>${esc(BR.OF.get(picked).full)}</b><span>${LIBRARY[picked].length} chansons. On y joue comment ?</span>` : '');
+
+// Fond du site : un mur de vraies pochettes, celles du thème choisi, qui se fond dans leur couleur. Il reste en place quand la page se redessine.
+const mur = document.createElement('div'); mur.id = 'mur'; mur.setAttribute('aria-hidden', 'true'); document.body.prepend(mur);
+const fond = view => {
+  const play = ['duel', 'rank', 'bt', 'champ', 'table'].includes(view); mur.hidden = play || view === 'themes'; mur.className = view === 'home' ? '' : 'doux'; if (play || view === 'themes') return;
+  const k = view === 'btset' ? S.btSet?.themes?.find(k => LIBRARY[k]) : ['setup', 'lobby'].includes(view) ? S.setup?.theme || S.setup?.name : '', l = k && view === 'btset' ? LIBRARY[k] : k ? S.setup.songs : WALL, key = k || 'accueil'; if (mur.dataset.k === key) return; mur.dataset.k = key;
+  const some = [...new Map(l.slice(0, 40).filter(Covers.md5).map(s => [Covers.md5(s), s])).values()], n = Math.min(20, some.length); hex = some.map(s => (Covers.ground(s).match(/#[0-9a-f]{6}/i) || [''])[0]).filter(Boolean), vif = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
+  document.documentElement.style.setProperty('--fond', hex.find(h => vif(h) > 90) || hex[0] || '#ff4a1f'); // une vraie couleur, pas le gris d'une pochette en noir et blanc
+  mur.innerHTML = n < 4 ? '' : `<div>${Array.from({ length: 20 }, (_, i) => Covers.mini(some[i % n])).join('')}</div>`;
+  if (!Fx.calm()) mur.animate([{ opacity: 0 }, {}], { duration: 700, easing: 'ease-out' });
+};
+
 const views = {
   home() {
     const blind = S.tab === 'blind' && !window.claude, g = S.game, d = !blind && g && Engine.next(g);
     const resume = d && !S.room?.open ? `<div class="resume"><div class="pair">${Covers.svg(song(d.pair[0]))}${Covers.svg(song(d.pair[1]))}</div><div><b>${esc(g.name)}</b><br>${Engine.roundName(g, d.r)}, duel ${d.m + 1} sur ${g.wins[d.r].length}</div><div class="btns"><button class="go" data-do="duel">Reprendre</button><button data-do="drop">${armed === 'drop' ? 'Confirmer l’abandon' : 'Abandonner'}</button></div></div>` : '';
-    const top = TABS(blind) + HERO(blind, resume + (S.room ? '' : (window.claude ? '' : DOORS) + lucky())), A = blind ? BT.attrs : pickAttrs, O = blind ? BT.on : pickOn;
+    const top = TABS(blind) + HERO(blind, resume + (S.room ? '' : (window.claude ? '' : `<div class="avec" data-avec aria-live="polite">${avec()}</div>` + DOORS) + lucky())), here = !S.room && !window.claude, A = blind ? BT.attrs : pickAttrs, O = blind ? BT.on : pickOn;
     return `<div class="wrap">${top}${S.room || !blind ? '' : BT.daily()}${strip()}
-    ${BR.rail('Pour commencer', starters().map(k => BR.theme(k, A, O)).join(''), { extra: '<button data-do="themes">Tous les thèmes</button>' })}
+    ${BR.rail('Pour commencer', starters().map(k => (here ? BR.theme(k, k => `data-do="prendre" data-k="${k}"`, k => k === picked) : BR.theme(k, A, O))).join(''), { extra: '<button data-do="themes">Tous les thèmes</button>' })}
     ${!blind && S.champs.length ? `<section><h2>Mes champions</h2><ul class="rail cups">${S.champs.map(c => `<li><span class="cup">${Covers.lazy([c.title, c.artist])}</span><b>${esc(c.title)}</b><span>${esc(c.artist)}</span><span class="mute">${esc(c.list)}, ${esc(c.date)}</span></li>`).join('')}</ul></section>` : ''}
-    <p class="mute">${SONGS.length.toLocaleString('fr-FR')} chansons et ${THEMES.filter(t => t.g !== 'y').length} thèmes, sans compter une liste par année.${window.claude ? '' : ' Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.'}</p>${foot()}<div class="stick pickbar" ${blind ? 'data-pickbar' : 'data-duelbar'}>${blind ? BT.bar() : duelBar()}</div></div>`;
+    <p class="mute">${SONGS.length.toLocaleString('fr-FR')} chansons et ${THEMES.filter(t => t.g !== 'y').length} thèmes, sans compter une liste par année.${window.claude ? '' : ' Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.'}</p>${foot()}${here ? '' : `<div class="stick pickbar" ${blind ? 'data-pickbar' : 'data-duelbar'}>${blind ? BT.bar() : duelBar()}</div>`}</div>`;
   },
   // Choix du thème : une recherche, des familles, et des vignettes serrées pour tout voir d'un coup d'œil.
   themes() {
@@ -169,7 +184,7 @@ const story = g => {
 
 // Progression : un segment par tour, aussi long que son nombre de duels.
 const steps = (g, now) => `<div class="prog steps">${g.wins.map((ms, r) => { const byes = r ? 0 : ms.filter((_, m) => Engine.pair(g, 0, m).includes(null)).length, all = ms.length - byes, ok = r > now ? 0 : ms.filter(w => w !== null).length - byes; return `<span style="flex-grow:${Math.max(all, 1.6)}"><i style="--v:${ok / all};--was:${ok && (r === now || r === now - 1 && !g.wins[now].some(w => w !== null)) ? (ok - 1) / all : ok / all}"></i></span>`; }).join('')}</div>`;
-const seg = (name, opts, val) => `<div class="seg">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(val) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+const seg = (name, opts, val) => `<div class="seg barre" style="--n:${opts.length}">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(val) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 const size = s => (s.size && s.size < s.songs.length ? s.size : s.songs.length);
 const duels = n => `${n} chansons, ${n - 1} duel${n > 2 ? 's' : ''}`;
 const sizes = s => { const n = s.songs.length; return `<fieldset><legend>Nombre de chansons</legend>${seg('size', [...[8, 16, 32, 64].filter(x => x < n).map(x => [x, x]), [0, n]], size(s) === n ? 0 : s.size)}</fieldset>`; };
@@ -265,6 +280,7 @@ const render = () => {
   if (view === 'champ') Fx.from(document.querySelector('.king .art'), won);
   if (view === 'home') { const p = document.querySelector('.pill'); if (p && tabs && p.className !== tabs && !Fx.calm()) p.animate([{ transform: `translateX(${S.tab === 'blind' ? 0 : 100}%)` }, { transform: `translateX(${S.tab === 'blind' ? 100 : 0}%)` }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)' }); Fx.demo(document.querySelector('.demo'), WALL); Covers.watch(); }
   if (view === 'themes') { const b = S.tab === 'blind' && !window.claude; BR.mount(b ? BT.attrs : pickAttrs, b ? BT.on : pickOn); Covers.watch(); }
+  fond(view);
   app.dataset.view = view; if (was && was !== 'btq' && wasView === view) document.getElementById(was)?.focus({ preventScroll: true });
   Fx.sound = S.sfx; Fx.awake(!!S.room || view === 'bt' || view === 'duel');
   tone(view === 'champ' ? (document.querySelector('.king').getAttribute('style').match(/#\w+/) || [''])[0] : '');
@@ -499,7 +515,8 @@ const acts = {
   play: b => { both = false; listened = true; const k = b.dataset.key; Player.toggle(k, song(+k)); },
   choose: b => { S.pick = S.pick === b.dataset.id ? '' : b.dataset.id; save(); document.querySelectorAll('.theme[data-id]').forEach(e => e.setAttribute('aria-pressed', e.dataset.id === S.pick)); BR.marks(pickOn); fillBar('[data-duelbar]', duelBar()); },
   spin: () => BR.spin(),
-  who: b => { S.who = b.dataset.v; go('themes'); }, themes: () => { if (S.room) { S.room.open = true; S.bt = null; } go('themes'); tell(); }, tele: () => { tele = true; joinCode = ''; closed = ''; go('join'); },
+  prendre: b => { picked = picked === b.dataset.k ? '' : b.dataset.k; if (picked) { if (S.tab === 'blind') BT.take(picked); else S.pick = 't:' + picked; save(); } document.querySelectorAll('.theme[data-do=prendre]').forEach(e => e.setAttribute('aria-pressed', e.dataset.k === picked)); put('[data-avec]', avec()); if (picked) document.querySelector('.doors')?.scrollIntoView({ block: 'center', behavior: Fx.calm() ? 'auto' : 'smooth' }); },
+  who: b => { S.who = b.dataset.v; const k = picked, alone = S.who === 'solo'; picked = ''; if (!k) return go('themes'); if (S.tab === 'blind') return BT.acts[alone ? 'btsolo' : 'btroom'](); acts[alone ? 'solo' : 'invite'](); }, themes: () => { if (S.room) { S.room.open = true; S.bt = null; } go('themes'); tell(); }, tele: () => { tele = true; joinCode = ''; closed = ''; go('join'); },
   shelf: b => { S.shelf = b.dataset.v; query = ''; save(); render(); const r = document.querySelector('.onglets [aria-pressed=true]'); r?.parentNode.scrollTo({ left: r.offsetLeft - 60 }); },
   // Un seul appui : la partie repart avec les derniers réglages.
   fast: () => {

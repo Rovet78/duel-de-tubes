@@ -55,6 +55,8 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Premium, classe et simple. Garder l'identité du site : polices Anybody et Onest, orange `#ff4a1f`.
 - Buzzer : gros bouton rond **vu de dessus**, animé, vert à l'appui. Pas de buzzer dessiné de face, pas de « BUZZ » géant.
 - Pendant la musique : la musique en plein écran, sans les scores. Les scores et les boutons de points n'apparaissent qu'après un buzz.
+- Jamais de fond blanc : partout ailleurs, un mur de vraies pochettes du thème qui se fond dans leur couleur assombrie (`fond` dans `app.js`, `--fond`). Pas de bandeau « Jouer seul / Inviter » en bas de l'accueil : les deux boutons du haut suffisent.
+- Réglages : tuiles colorées pour le jeu et la façon de répondre, puis un seul panneau.
 - Un seul fond pour tout l'écran de jeu, tiré de la pochette. Pas de bande colorée posée sur du blanc.
 - Une petite animation montre que la musique joue : petit disque et onde. Pas de gros vinyle au milieu.
 - À la révélation : la **vraie** pochette de l'album, pas un dessin.
