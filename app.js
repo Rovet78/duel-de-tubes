@@ -109,13 +109,13 @@ const views = {
   },
   setup() {
     const s = S.setup, n = s.songs.length, count = size(s), byes = 2 ** Math.ceil(Math.log2(Math.max(2, count))) - count;
-    return `<div class="wrap lobby"><div class="top"><button data-do="home">Retour</button><h2>Ton tournoi</h2></div>
-    ${ticket(s.songs, s.name, duels(count), '', true)}
+    return `<div class="wrap lobby deux seul"><div class="top"><button data-do="home">Retour</button><h2>Ton tournoi</h2></div>
+    <div class="cote">${ticket(s.songs, s.name, duels(count), '', true)}</div><div class="fiche">
     ${sizes(s)}${byes ? `<p class="mute" style="margin:-14px 0 24px">${byes} titre${byes > 1 ? 's passent' : ' passe'} directement au tour suivant.</p>` : ''}
     ${s.id === 'b-mix' ? '' : `<fieldset><legend>Tirage des duels</legend>${seg('random', [[0, s.theme ? 'Par popularité' : s.custom ? 'Dans l’ordre' : 'Par classement'], [1, 'Au hasard']], +s.random)}<p class="mute">${s.random ? 'Tous les duels sont mélangés.' : s.theme ? 'La plus écoutée affronte la moins écoutée : les plus gros tubes se croisent à la fin.' : s.custom ? 'Le premier de ta liste affronte le dernier.' : 'Le premier affronte le dernier : les plus gros tubes se croisent à la fin.'}</p></fieldset>`}
     <fieldset><legend>Qui choisit ?</legend>${seg('votes', [[0, 'Moi seul'], [1, 'Plusieurs, sur ce téléphone']], +s.votes)}</fieldset>
     ${songList(s, count)}
-    ${s.custom ? `<p style="margin-bottom:24px"><button data-do="forget">${armed === 'forget' ? 'Confirmer la suppression' : 'Supprimer cette liste'}</button></p>` : ''}
+    ${s.custom ? `<p style="margin-bottom:24px"><button data-do="forget">${armed === 'forget' ? 'Confirmer la suppression' : 'Supprimer cette liste'}</button></p>` : ''}</div>
     <div class="stick"><button class="go" data-do="start">Commencer</button></div></div>`;
   },
   // Sur le téléphone : relier une télé, avec ou sans salon déjà ouvert.
@@ -192,12 +192,12 @@ const songList = (s, count) => `<section><button data-do="titles" aria-expanded=
 const tvText = () => (screens.size ? 'Télé reliée. Les téléphones servent à répondre.' : 'Elle montre le jeu, les téléphones servent à répondre.');
 const ticket = (songs, name, sub, code, swap) => `<div class="ticket" style="${Covers.ground(songs[0])}"><div class="strip">${songs.slice(0, 5).map(Covers.mini).join('')}</div><div class="tt"><div><h3>${esc(name)}</h3><p>${sub}</p></div>${code || swap ? '<button data-do="themes">Changer</button>' : ''}</div>${code ? `<div class="stub"><div class="qr" role="img" aria-label="QR code pour rejoindre la partie">${qr(inviteUrl())}</div><div><p>Scanne pour jouer, ou entre le code</p><div class="bigcode">${esc(S.room.code)}</div></div></div>` : ''}</div>`;
 // Salon d'invitation, le même pour les deux modes. extra : dans la section Joueurs, before puis body : réglages en dessous.
-const salon = ({ songs, name, sub, before = '', extra = '', body = '' }) => `<div class="wrap lobby"><div class="top"><button data-do="closeRoom">${armed === 'closeRoom' ? 'Fermer le salon ?' : 'Annuler'}</button><h2>Invite tes amis</h2></div>
-    ${ticket(songs, name, sub, true)}${window.claude ? '' : `<div class="relier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M8 20.5h8"/></svg><p><b>Jouer sur la télé</b><span data-tv>${tvText()}</span></p><button data-do="relier">${screens.size ? 'En ajouter une' : 'Relier'}</button></div>`}
+const salon = ({ songs, name, sub, before = '', extra = '', body = '' }) => `<div class="wrap lobby deux"><div class="top"><button data-do="closeRoom">${armed === 'closeRoom' ? 'Fermer le salon ?' : 'Annuler'}</button><h2>Invite tes amis</h2></div>
+    <div class="cote">${ticket(songs, name, sub, true)}${window.claude ? '' : `<div class="relier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M8 20.5h8"/></svg><p><b>Jouer sur la télé</b><span data-tv>${tvText()}</span></p><button data-do="relier">${screens.size ? 'En ajouter une' : 'Relier'}</button></div>`}
     <form class="namer"><div><label for="hname">Ton prénom</label><input type="text" id="hname" maxlength="20" autocomplete="given-name" enterkeyhint="done" placeholder="Pour que tes amis te reconnaissent" value="${esc(S.me.name)}"></div></form>
-    <section><h2>Joueurs</h2><ul class="people${sided() ? ' squads' : ''}" data-people>${peopleList()}</ul><p class="mute" data-state role="status">${esc(stateText())}</p>${extra}<div data-dock>${people.size ? Fx.dock() : ''}</div></section>
-    ${before}
-    ${body}<p class="mute">Garde cette page ouverte : ton téléphone mène la partie.</p>
+    <section><h2>Joueurs</h2><ul class="people${sided() ? ' squads' : ''}" data-people>${peopleList()}</ul><p class="mute" data-state role="status">${esc(stateText())}</p>${extra}<div data-dock>${people.size ? Fx.dock() : ''}</div></section></div>
+    <div class="fiche">${before}
+    ${body}<p class="mute">Garde cette page ouverte : elle mène la partie.</p></div>
     <div class="stick two" data-foot>${salonFoot()}</div></div>`;
 const salonFoot = () => { const blind = S.view === 'btset', ok = people.size || (blind && BT.ready()); return `<button class="${ok ? '' : 'go'}" data-do="share">${note || 'Envoyer le lien'}</button>${ok ? `<button class="go" data-do="${blind ? 'btbegin' : 'begin'}">Commencer</button>` : ''}`; };
 // Accueil : barre du bas et bandeau du salon, communs aux deux modes.

@@ -36,7 +36,7 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 
 ## Règles du mode « Avec buzzers » (décidées, ne pas changer sans demande)
 - Buzzer le premier donne seulement **la parole**, jamais un point. Écrire « a la parole », pas « a gagné ».
-- Celui qui a buzzé voit tout son écran en vert avec « À toi ! ». Les autres le voient en rouge avec « Léa a la parole ». Style « Affiche », choisi par le propriétaire : le nom répété en géant qui défile, et une carte noire penchée qui claque dessus (`.affiche`, `.pancarte`). Pareil avec ou sans télé.
+- Celui qui a buzzé voit tout son écran en vert avec « À toi ! ». Les autres le voient en rouge avec « Léa a la parole ». Style « Affiche », choisi par le propriétaire : le nom répété en géant qui défile, et une carte noire penchée qui claque dessus (`.geant`, `.pancarte`). Pareil avec ou sans télé.
 - Le maître du jeu joue et buzze aussi. Lui seul donne les points : Le titre, L'artiste, Les deux ou Raté.
 - Pour vérifier avant de noter, il touche la pochette pendant que quelqu'un a la parole : elle se retourne chez lui seul, et tous les autres lisent « Alex a retourné la pochette ». S'il a regardé et que la réponse est ratée, il ne peut plus buzzer sur cette chanson.
 - Titre seul ou artiste seul trouvé : les points tombent, la musique continue et **la réponse reste cachée partout**. Les écrans disent seulement « Reste l'artiste. Léa a trouvé le titre. » et tout le monde peut rebuzzer, même Léa. Le maître n'a plus que la moitié restante et Raté. S'il avait retourné la pochette, il ne buzze plus sur cette chanson.

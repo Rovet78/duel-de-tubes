@@ -377,7 +377,15 @@ body:has(#bt){background:#1b1c1f;background:color-mix(in oklab,var(--song,#26282
 .tele .champ.bend{min-height:100dvh;margin:0;display:flex;flex-direction:column;justify-content:center}.tele .podium{max-width:min(820px,60vw);width:100%;gap:16px}.tele .podium .av{width:96px;height:96px;font-size:40px}.tele .podium b{font-size:clamp(20px,1.9vw,36px)}.tele .podium .p1 span:last-child{height:26vh}.tele .podium .p2 span:last-child{height:18vh}.tele .podium .p3 span:last-child{height:12vh}.tele .bend p{font-size:clamp(18px,1.6vw,30px)}.tele #duel{height:100dvh;min-height:0}.tele .arena{min-height:0}.tele .side{row-gap:2.4vh;padding:2vh 24px;min-height:0}.tele .art{width:min(30vw,40vh)}.tele :is(.yt,.tip){display:none}.tele .tools.far{min-height:0}.tele .info h3{font-size:clamp(28px,3vw,62px)}.tele .info>p{font-size:clamp(19px,1.6vw,32px)}.tele .state{font-size:clamp(20px,1.7vw,32px);text-align:center}}
 #app.tele .react{display:none!important}
 /* invitation en grand quand le maître du jeu est sur un ordinateur */
-@media(min-width:1000px){.lobby:has(.stub){max-width:760px}.lobby .stub{grid-template-columns:240px 1fr;gap:32px;padding:30px}.lobby .bigcode{font-size:72px}.lobby .stub p{font-size:19px}}
+/* Réglages et salon. Téléphone : tout à la suite. Ordinateur : le thème et les joueurs à gauche, les réglages à droite, le bouton toujours visible en bas. */
+.cote,.fiche{display:contents}.enter :is(.cote,.fiche)>*{animation:up .46s .09s var(--out) backwards}
+@media(min-width:900px){.deux{max-width:1240px;display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,8fr);column-gap:clamp(28px,4vw,56px);align-items:start;padding-bottom:0;min-height:100dvh;grid-template-rows:auto 1fr auto}.deux>:is(.top,.stick){grid-column:1/-1}
+.cote,.fiche{display:block;min-width:0}.deux.seul .cote{position:sticky;top:24px}.deux .tt{padding:24px 26px 26px}.deux .tt h3{font-size:34px}.deux .bigcode{font-size:clamp(32px,3.3vw,46px)}
+.fiche>fieldset>legend{font:700 22px/1.15 Anybody,sans-serif;font-stretch:112%;letter-spacing:-.02em;margin-bottom:14px}.fiche .tuiles.n4{grid-template-columns:repeat(4,1fr)}.fiche .tuiles.n4 b{font-size:clamp(16px,1.45vw,18px)}.fiche .tuiles span{min-height:124px}.fiche .tuiles.n3 b{font-size:18px}
+.fiche .reglages{display:grid;column-gap:36px;padding:0 26px;overflow:hidden}.fiche .reglages>*{margin-top:-1px;border-top:1px solid var(--line);min-width:0}.fiche .reglages>fieldset{padding:22px 0}.fiche .reglages>.fold{grid-column:1/-1}.fiche .reglages>.fold summary{min-height:64px}.fiche .reglages>.fold>div{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}.fiche .reglages>.fold .points{grid-column:1/-1}
+.deux>.stick{margin:8px 0 0;padding:16px 0;justify-content:flex-end;box-shadow:0 0 0 100vmax color-mix(in srgb,var(--bg) 88%,transparent);background:color-mix(in srgb,var(--bg) 88%,transparent);clip-path:inset(0 -100vmax);-webkit-backdrop-filter:none;backdrop-filter:none}.deux>.stick button{flex:0 1 300px}.deux>.stick .go{flex-basis:380px}}
+@media(min-width:1100px){.fiche .reglages{grid-template-columns:1fr 1fr}.fiche .reglages>fieldset:is(:nth-child(odd):has(+.fold),.fold+:has(+.fold)):not(.fold+fieldset+fieldset){grid-column:1/-1}}@media(min-width:900px){.cote .squad{padding:10px}.cote .squad>div{gap:8px}.cote .squad>div b{font-size:15px;font-stretch:100%}}
+@media(hover:hover){.tuiles label:hover input:not(:checked,:disabled)+span{background:color-mix(in oklab,var(--soft) 88%,#fff)}}
 /* passage Tournoi / Blind test sans quitter l'accueil : un simple fondu */
 .tabbed.enter .wrap>:not(.tabs,.top){animation:fade .18s var(--out) backwards}
 /* télé : la pochette et le titre au centre, l'onde sur toute la largeur, les scores en bande au pied */
@@ -424,7 +432,7 @@ body:has(#bt){background:#1b1c1f;background:color-mix(in oklab,var(--song,#26282
 #bt.manette.chef:is(.yes,.no)>.board{display:none}
 /* quelqu'un a la parole : son nom en affiche, et une carte noire qui claque dessus */
 .floor{--c:#ff3b3b}.floor.yes{--c:#1fc862}#bt:is(.yes,.no)>.bar,#bt:is(.yes,.no)>.bar .mute{color:#08090a}#bt:is(.yes,.no)>.board{background:#08090a}
-.affiche{position:fixed;inset:0;z-index:-1;overflow:hidden;display:grid;place-content:center;background:var(--c);color:#08090a;pointer-events:none}.affiche div{rotate:-7deg;display:grid;gap:.6vh;width:100vw}.affiche span{justify-self:start;font:800 24vmin/.92 Anybody,sans-serif;font-stretch:125%;letter-spacing:-.03em;white-space:pre;text-transform:uppercase;opacity:.15;animation:defile 16s linear infinite}.affiche span:nth-child(even){animation-direction:reverse}@keyframes defile{to{transform:translateX(-50%)}}
+.geant{position:fixed;inset:0;z-index:-1;overflow:hidden;display:grid;place-content:center;background:var(--c);color:#08090a;pointer-events:none}.geant div{rotate:-7deg;display:grid;gap:.6vh;width:100vw}.geant span{justify-self:start;font:800 24vmin/.92 Anybody,sans-serif;font-stretch:125%;letter-spacing:-.03em;white-space:pre;text-transform:uppercase;opacity:.15;animation:defile 16s linear infinite}.geant span:nth-child(even){animation-direction:reverse}@keyframes defile{to{transform:translateX(-50%)}}
 .pancarte{background:#08090a;border-radius:26px;padding:26px 24px;max-width:100%;rotate:-3deg;display:grid;gap:12px;justify-items:center;box-shadow:0 24px 50px -20px #000a;animation:claque .3s cubic-bezier(.2,1.3,.4,1)}@media(min-width:1000px){.tv .floor.chief{flex-direction:row;gap:clamp(24px,4vw,80px)}.tv .floor.chief .poste{flex:0 1 560px;width:auto;padding:24px}.tv .floor.chief .pancarte{flex:0 1 auto}.tv .floor.chief .big{font-size:clamp(40px,min(46vw/var(--n),20dvh),200px)}}@keyframes claque{from{scale:1.7;opacity:0;rotate:8deg}}
 .floor .big{color:var(--c);animation:none;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;font-size:clamp(22px,min((100vw - 88px)*1.2/var(--n),900px/var(--n)),132px)}.floor .has{text-wrap:balance}
 .poste{width:100%;max-width:600px;background:#08090a;border-radius:26px;padding:16px;display:grid;gap:12px;justify-items:center;animation:up .32s .06s var(--out) backwards}.floor.chief .pancarte{padding:16px 24px;gap:6px}.floor>.seen{background:#08090a}
@@ -459,11 +467,11 @@ try { const s = JSON.parse(localStorage.getItem('duel-de-tubes') || '{}'); if ([
 <script src="engine.js?v=3ee33246"></script>
 <script src="blind.js?v=ba83bbba"></script>
 <script src="onde.js?v=eeb32ca5"></script>
-<script src="blind-ui.js?v=170c9780"></script>
+<script src="blind-ui.js?v=dcd91a94"></script>
 <script src="browse.js?v=38e90773"></script>
 <script src="room.js?v=66e28d07"></script>
 <script src="plus.js?v=e7c1030a"></script>
 <script src="player.js?v=95744a40"></script>
-<script src="app.js?v=90f884c6"></script>
+<script src="app.js?v=8a791e78"></script>
 <script>if ('serviceWorker' in navigator && !window.claude && (location.protocol === 'https:' || location.search === '?sw')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body></html>
