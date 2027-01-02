@@ -23,6 +23,9 @@ const Fx = (() => {
   const confetti = () => `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i * 53) % 900}ms;--c:${['#ffb8cf', '#ffd36b', '#a9d4f5', '#d6e86a', '#ff4a1f', '#8fd6d2'][i % 6]};--s:${(i * 29) % 360}deg"></i>`).join('')}</div>`;
 
   // ---- Mouvements ----
+  // Victoire : une couronne se pose sur le premier, et deux salves partent des côtés du podium.
+  const crown = '<svg class="couronne" viewBox="0 0 64 44" aria-hidden="true"><path d="M5 12l14 11L32 4l13 19 14-11-5 27H10z"/><path d="M11 39.500h42" class="bord"/></svg>';
+  const salve = () => `<em class="salve" aria-hidden="true">${Array.from({ length: 56 }, (_, i) => { const r = k => { const x = Math.sin((i + 1) * k) * 43758.5453; return x - Math.floor(x); }, left = i % 2; return `<i class="${i % 7 === 0 ? 'rond' : i % 3 === 0 ? 'ruban' : ''}" style="${left ? 'left' : 'right'}:0;--x:${Math.round((left ? 1 : -1) * (20 + r(12.9) * 330))}px;--y:${Math.round(-150 - r(78.2) * 330)}px;--r:${Math.round(r(37.7) * 1400 - 700)}deg;--d:${Math.round((i > 31 ? 620 : 0) + r(4.1) * 160)}ms;--c:${['#ffd36b', '#ff4a1f', '#fff', '#ffb8cf', '#a9d4f5', '#d6e86a'][i % 6]}"></i>`; }).join('')}</em>`;
   const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, OUT = 'cubic-bezier(.23,1,.32,1)', IO = 'cubic-bezier(.77,0,.175,1)';
   const disc = (inner = '') => `<div class="disc"><i></i>${inner}</div>`;
   // Fait glisser un élément depuis son ancienne place.
@@ -94,6 +97,27 @@ const Fx = (() => {
     for (const [f, at, d, type, v, to] of SOUND[name]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at); if (to) o.frequency.exponentialRampToValueAtTime(to, t + at + d); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + .008); g.gain.exponentialRampToValueAtTime(.0008, t + at + d); o.connect(g).connect(ctx.destination); o.start(t + at); o.stop(t + at + d + .02); }
   };
 
+  // ---- Musique de victoire du podium : sept secondes composées pour le jeu, cuivres, basse, accords et claquements ----
+  const AIR = [[67, 0, .33], [67, .33, .33], [67, .66, .34], [72, 1, 1], [67, 2, .5], [72, 2.5, .5], [76, 3, 1], [79, 4, 1], [81, 5, 1.5], [79, 6.5, .5], [77, 7, .5], [76, 7.5, .5], [77, 8, 1], [79, 9, 1], [74, 10, .5], [76, 10.5, .5], [77, 11, .5], [76, 11.5, .5], [74, 12, 1], [72, 13, .5], [76, 13.5, .5], [79, 14, .5], [84, 14.5, 3]];
+  const GRILLE = [[48, [60, 64, 67]], [41, [60, 65, 69]], [43, [59, 62, 67]], [48, [60, 64, 67]]];
+  const jouer = (ac, out, t0) => {
+    const B = .4, hz = m => 440 * 2 ** ((m - 69) / 12), tone = (m, at, len, type, v, cut) => {
+      const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter(), t = t0 + at * B, e = t + len * B; o.type = type; o.frequency.value = hz(m); f.type = 'lowpass'; f.frequency.setValueAtTime(cut * 2, t); f.frequency.exponentialRampToValueAtTime(cut, t + .18);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .015); g.gain.setTargetAtTime(v * .6, t + .03, .12); g.gain.setTargetAtTime(0, e - .05, .045); o.connect(f).connect(g).connect(out); o.start(t); o.stop(e + .3);
+    };
+    const bruit = ac.createBuffer(1, ac.sampleRate * .2, ac.sampleRate), d = bruit.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 5;
+    const clap = (at, v) => { const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = bruit; f.type = 'bandpass'; f.frequency.value = 1700; f.Q.value = .8; g.gain.value = v; s.connect(f).connect(g).connect(out); s.start(t0 + at * B); };
+    const boum = at => { const o = ac.createOscillator(), g = ac.createGain(), t = t0 + at * B; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(45, t + .12); g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(g).connect(out); o.start(t); o.stop(t + .26); };
+    for (const [m, at, len] of AIR) { tone(m, at, len * .94, 'sawtooth', .13, 2400); tone(m + .06, at, len * .94, 'sawtooth', .08, 2000); tone(m - 12, at, len * .94, 'triangle', .12, 1500); }
+    GRILLE.forEach(([bass, notes], k) => { const a = 1 + k * 4, fin = k === 3; [0, 1.5, 2].concat(fin ? [] : [3.5]).forEach(x => tone(bass, a + x, .45, 'triangle', .3, 700)); for (const n of notes) [.5, 1.5, 2.5].slice(0, fin ? 2 : 3).forEach(x => tone(n, a + x, .3, 'sawtooth', .045, 1800)); boum(a); if (!fin) { boum(a + 2); clap(a + 3, .5); } clap(a + 1, .5); });
+    boum(14.5); clap(14.5, .6); tone(36, 14.5, 3, 'triangle', .34, 600); for (const n of [60, 64, 67, 72, 76]) tone(n, 14.5, 3, 'sawtooth', .05, 2200); [84, 88, 91, 96].forEach((n, i) => tone(n, 15 + i * .25, .6, 'sine', .09, 6000));
+  };
+  // S'arrête en douceur dès que le podium quitte l'écran ou que les sons sont coupés.
+  const hymne = () => {
+    if (!on || ctx?.state !== 'running') return; const out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), end = Date.now() + 8200; out.gain.value = .8; out.connect(lim).connect(ctx.destination); jouer(ctx, out, ctx.currentTime + .03);
+    const veille = setInterval(() => { const parti = !on || !document.querySelector('.podium'); if (!parti && Date.now() < end) return; clearInterval(veille); out.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => out.disconnect(), 400); }, 150);
+  };
+
   // ---- L'écran reste allumé pendant une partie (sinon le téléphone de l'hôte se met en veille et coupe tout le monde) ----
   let lock = null, want = false, asking = false;
   const ask = async () => { if (!want || lock || asking || document.hidden || !navigator.wakeLock) return; asking = true; try { const l = await navigator.wakeLock.request('screen'); l.onrelease = () => { if (lock === l) lock = null; }; if (want) lock = l; else l.release(); } catch {} asking = false; };
@@ -149,5 +173,5 @@ const Fx = (() => {
     if (navigator.canShare?.({ files: [m.file] })) try { await navigator.share({ files: [m.file] }); return ''; } catch (e) { if (e?.name === 'AbortError') return ''; }
     const a = document.createElement('a'), u = URL.createObjectURL(m.file); a.href = u; a.download = m.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); return 'Image enregistrée';
   };
-  return { disc, from, send, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, NOISES, get made() { return made; }, set sound(v) { on = v; } };
+  return { disc, from, send, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, crown, salve, sfx, hymne, jouer, awake, prepare, share, TINT, NOISES, get made() { return made; }, set sound(v) { on = v; } };
 })();

@@ -77,16 +77,13 @@ const pickAttrs = k => `data-do="choose" data-id="t:${k}"`, pickOn = k => S.pick
 let picked = '';
 const avec = () => (picked ? `<b>${esc(BR.OF.get(picked).full)}</b><span>${LIBRARY[picked].length} chansons. On y joue comment ?</span>` : '');
 
-// Fond du site : un mur de vraies pochettes, celles du thème choisi, qui se fond dans leur couleur. Il reste en place quand la page se redessine.
+// Fond du site : les formes des pochettes dessinées, en sombre, dont une sur trois pivote doucement. Posé une fois, il reste en place d'un écran à l'autre.
 const mur = document.createElement('div'); mur.id = 'mur'; mur.setAttribute('aria-hidden', 'true'); document.body.prepend(mur);
-const fond = view => {
-  const fini = view === 'bt' && (guest() ? live?.bt : S.bt)?.phase === 'end' && (guest() ? live.bt : S.bt), play = !fini && ['duel', 'rank', 'bt', 'champ', 'table'].includes(view); mur.hidden = play || view === 'themes'; mur.className = fini ? 'final' : view === 'home' ? '' : 'doux'; if (play || view === 'themes') return;
-  const joue = fini ? BT.played(fini) : []; /* à la fin, le mur montre les pochettes de la partie */ const k = fini ? (joue.length > 3 ? 'fin' + fini.uid : '') : view === 'btset' ? S.btSet?.themes?.find(k => LIBRARY[k]) : ['setup', 'lobby'].includes(view) ? S.setup?.theme || S.setup?.name : '', l = k && fini ? joue : k && view === 'btset' ? LIBRARY[k] : k ? S.setup.songs : WALL, key = k || 'accueil'; if (mur.dataset.k === key) return; mur.dataset.k = key;
-  const some = [...new Map(l.slice(0, 40).filter(Covers.md5).map(s => [Covers.md5(s), s])).values()], n = Math.min(20, some.length); hex = some.map(s => (Covers.ground(s).match(/#[0-9a-f]{6}/i) || [''])[0]).filter(Boolean), vif = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
-  document.documentElement.style.setProperty('--fond', hex.find(h => vif(h) > 90) || hex[0] || '#ff4a1f'); // une vraie couleur, pas le gris d'une pochette en noir et blanc
-  mur.innerHTML = n < 4 ? '' : `<div>${Array.from({ length: 20 }, (_, i) => Covers.mini(some[i % n])).join('')}</div>`;
-  if (!Fx.calm()) mur.animate([{ opacity: 0 }, {}], { duration: 700, easing: 'ease-out' });
-};
+{
+  const C = ['#1f1b24', '#131116', '#3a1a12', '#c63c18', '#2a2431', '#54200f'], r = () => Math.floor(Math.random() * 1e6), vif = (x, i) => C[x === 3 && i % 4 ? 2 : x]; // l'orange pur reste rare
+  mur.innerHTML = Array.from({ length: 130 }, (_, i) => { const a = r() % 6, b = (a + 1 + r() % 5) % 6, q = r() % 4; return `<i${i % 3 === 1 ? ' class="va"' : ''} style="--f:${vif(a, i)};--p:${vif(b, i)};--l:${q % 2 ? '-100%' : 0};--k:${q > 1 ? '-100%' : 0};--m:${q % 2 ? '50%' : '-50%'};--d:-${r() % 12}s"></i>`; }).join('');
+}
+const fond = view => { const b = guest() ? live?.bt : S.bt; mur.hidden = ['duel', 'rank', 'champ', 'table'].includes(view) || view === 'bt' && b?.phase !== 'end'; }; // pendant le jeu, la couleur de la chanson prend toute la place
 
 const views = {
   home() {
