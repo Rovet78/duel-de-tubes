@@ -76,6 +76,26 @@ const Engine = (() => {
     }
     return out;
   };
+  // Mon classement complet. Une chanson battue est derrière celle qui l'a battue ; entre deux que rien ne départage, on pose la question.
+  // extra : réponses déjà données, [gagnante, perdante]. Renvoie { top: [...], ask: [a, b] ou null, left: questions restantes au plus }.
+  const top = (g, n = 10, extra = []) => {
+    const won = new Map(), add = (w, l) => { if (!won.has(w)) won.set(w, new Set()); won.get(w).add(l); };
+    g.wins.forEach((ms, r) => ms.forEach((w, m) => { const p = pair(g, r, m); if (w !== null && !p.includes(null)) add(w, p.find(v => v !== w)); }));
+    extra.forEach(([w, l]) => add(w, l));
+    // a est-elle déjà devant b, directement ou par une chaîne de victoires ?
+    const over = (a, b) => { const seen = new Set([a]), todo = [a]; while (todo.length) for (const x of won.get(todo.pop()) || []) { if (x === b) return true; if (!seen.has(x)) { seen.add(x); todo.push(x); } } return false; };
+    const weight = i => { const seen = new Set(), todo = [i]; while (todo.length) for (const x of won.get(todo.pop()) || []) if (rest.has(x) && !seen.has(x)) { seen.add(x); todo.push(x); } return seen.size; };
+    const far = i => g.wins.filter(ms => ms.includes(i)).length, all = [...new Set(g.slots.filter(i => i !== null))], out = [], rest = new Set(all); let ask = null, left = 0;
+    const size = Math.min(n, all.length);
+    while (out.length < size) {
+      // Candidates à la place suivante : celles que personne parmi les restantes n'a battues.
+      const free = [...rest].filter(i => ![...rest].some(o => o !== i && over(o, i))).sort((a, b) => far(b) - far(a) || a - b);
+      if (!free.length) break; // réponses contradictoires : impossible par construction
+      if (free.length > 1) left += Math.ceil(Math.log2(free.length) + .5); if (free.length > 1 && !ask) ask = [...free].sort((a, b) => weight(a) - weight(b)).slice(0, 2); // les deux moins testées : deux fois moins de questions
+      out.push(free[0]); rest.delete(free[0]);
+    }
+    return { top: out, ask, left };
+  };
   const champion = g => g.wins[g.wins.length - 1][0];
   const roundName = (g, r) => { const n = g.wins[r].length; return n === 1 ? 'Finale' : n === 2 ? 'Demi-finales' : n === 4 ? 'Quarts de finale' : n + 'es de finale'; };
   // "Title - Artist" per line; the last " - " separates them.
@@ -86,6 +106,6 @@ const Engine = (() => {
       return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l, ''];
     }).filter(s => { const k = s.join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
   };
-  return { seedOrder, shuffle, sample, create, pair, next, choose, undo, jokers, jokersLeft, stats, beaten, facts, champion, roundName, parse };
+  return { seedOrder, shuffle, sample, create, pair, next, choose, undo, jokers, jokersLeft, stats, beaten, facts, top, champion, roundName, parse };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

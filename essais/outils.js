@@ -42,8 +42,8 @@ const findChrome = () => {
   if (!f) throw Error('Chrome introuvable. Indique son chemin : CHROME=/chemin/chrome node essais/partie.js'); return f;
 };
 
-// Trente secondes de silence à la place des extraits.
-const silence = () => { const n = 240000, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return b; };
+// Trente secondes d'un rythme simple à la place des extraits : une grosse caisse deux fois par seconde et un accord, pour voir vivre l'onde.
+const beat = () => { const n = 240000, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) { const t = i / 8000, k = t % .5, w = f => Math.sin(2 * Math.PI * f * t); b[44 + i] = 128 + 60 * Math.exp(-k * 14) * w(62) + 16 * (.6 + .4 * w(.7)) * (w(220) + w(330) + w(740)) * .6 + 14 * Math.exp(-(t % .25) * 40) * w(2700); } return b; };
 
 // direct : liaison directe entre téléphones (comme sur le même Wi-Fi) ; sinon tout passe par les relais.
 const bench = async ({ direct = true, out }) => {
@@ -54,7 +54,7 @@ const bench = async ({ direct = true, out }) => {
   let port; for (let i = 0; i < 100 && !port; i++) { await wait(100); try { port = fs.readFileSync(path.join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch {} }
   if (!port) { await close(); throw Error('Chrome ne démarre pas'); }
   const ws = new WebSocket((await fetch(`http://127.0.0.1:${port}/json/version`).then(r => r.json())).webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; });
-  let id = 0; const pending = new Map(), errors = [], wav = silence(), png = fs.readFileSync(path.join(root, 'icone-512.png'));
+  let id = 0; const pending = new Map(), errors = [], wav = beat(), png = fs.readFileSync(path.join(root, 'icone-512.png'));
   const cmd = (method, params = {}, sessionId) => new Promise((ok, no) => { const i = ++id; pending.set(i, [ok, no]); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
   const deezer = (url, sid, requestId) => {
     const u = new URL(url), cb = u.searchParams.get('callback'), [type, body] = cb ? ['text/javascript', Buffer.from(`${cb}({"id":1,"preview":"https://essai.dzcdn.net/extrait.mp3"})`)] : u.pathname.endsWith('.mp3') ? ['audio/wav', wav] : ['image/png', png];
@@ -70,7 +70,7 @@ const bench = async ({ direct = true, out }) => {
     const { browserContextId } = await cmd('Target.createBrowserContext'), { targetId } = await cmd('Target.createTarget', { url: 'about:blank', browserContextId }), { sessionId } = await cmd('Target.attachToTarget', { targetId, flatten: true }), c = (m, p) => cmd(m, p, sessionId);
     const size = (width, height) => c('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 });
     await Promise.all([c('Page.enable'), c('Runtime.enable'), c('Fetch.enable', { patterns: [{ urlPattern: '*://*.deezer.com/*' }, { urlPattern: '*://*.dzcdn.net/*' }] }), size(390, 844), c('Emulation.setFocusEmulationEnabled', { enabled: true })]);
-    await c('Page.addScriptToEvaluateOnNewDocument', { source: `window.ROOM_RELAYS=['ws://127.0.0.1:${r1}','ws://127.0.0.1:${r2}'];window.ROOM_ICE=[];${direct ? '' : 'delete window.RTCPeerConnection;'}` });
+    await c('Page.addScriptToEvaluateOnNewDocument', { source: `window.ESSAI={};window.ROOM_RELAYS=['ws://127.0.0.1:${r1}','ws://127.0.0.1:${r2}'];window.ROOM_ICE=[];${direct ? '' : 'delete window.RTCPeerConnection;'}` });
     await c('Page.navigate', { url: `http://127.0.0.1:${web}/${hash}` });
     const js = async x => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(name + ' : ' + (r.exceptionDetails.exception?.description || x)); return r.result.value; };
     const until = async (x, t = 15000) => { const end = Date.now() + t; while (Date.now() < end) { if (await js(`!!(${x})`)) return true; await wait(40); } return false; };

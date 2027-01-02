@@ -16,19 +16,23 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Avant de livrer, lance les trois :
   - `node test.js` : règles du jeu et bibliothèque (15 s)
   - `node essais/versions.js verifier`
-  - `node essais/partie.js` : vraies parties à trois dans Chrome (45 s, Node 22 ou plus). Il faut Chrome ou Chromium ; sinon `CHROME=/chemin/chrome`. Extraits et pochettes y sont simulés.
+  - `node essais/partie.js` : vraies parties à plusieurs dans Chrome (1 min, Node 22 ou plus ; un seul scénario : `node essais/partie.js frise`). Il faut Chrome ou Chromium ; sinon `CHROME=/chemin/chrome`. Extraits et pochettes y sont simulés.
 - Après un changement visible, regarde les images de `essais/captures/` (téléphone, petit téléphone, télé).
 
 | Fichier | Rôle |
 | --- | --- |
 | `blind-ui.js` | Écrans et déroulé du blind test, buzzer, points |
-| `blind.js` | Règles du blind test, réponses acceptées |
-| `app.js`, `engine.js` | Tournoi et navigation |
+| `blind.js` | Règles du blind test, de l'intro éclair, de la frise, des manches et des équipes ; réponses acceptées |
+| `onde.js` | Onde sonore calée sur la vraie musique |
+| `app.js`, `engine.js` | Tournoi, top 10, choix des thèmes, écran de télé et navigation |
 | `room.js` | Parties à distance : relais chiffrés et liaison directe |
 | `covers.js` | Pochettes, couleurs tirées des pochettes, mosaïque |
 | `library.js`, `data.js`, `deezer.js` | Chansons, classements, identifiants Deezer |
 | `plus.js` | Sons, réactions, partage |
 | `sw.js` | Ouverture rapide et hors ligne |
+
+## Idées gardées
+`IDEES.md` liste ce qui a été proposé et mis de côté. À relire quand on demande des améliorations.
 
 ## Règles du mode « Avec buzzers » (décidées, ne pas changer sans demande)
 - Buzzer le premier donne seulement **la parole**, jamais un point. Écrire « a la parole », pas « a gagné ».

@@ -72,20 +72,51 @@ const Blind = (() => {
   const daily = (lib, day, n = 10) => draw(lib, Object.keys(lib).sort(), n, [], seeded(day), 'easy');
   // Suite de jours joués : 'AAAA-MM-JJ' de la dernière partie et d'aujourd'hui.
   const streak = (prev, day) => (prev && Math.round((Date.parse(day) - Date.parse(prev.day)) / 864e5) === 1 ? prev.streak + 1 : 1);
-  const player = name => ({ name, score: 0, titles: 0, artists: 0, fast: 0, streak: 0, best: 0 });
-  // Fin d'une chanson en mode écrit. round = { joueur: { t, a, ms } }. Renvoie les gains.
-  const settle = (players, round, last) => {
-    const ids = Object.keys(players), full = ids.filter(i => round[i]?.t && round[i]?.a).sort((x, y) => round[x].ms - round[y].ms), res = {};
+  const player = name => ({ name, score: 0, titles: 0, artists: 0, fast: 0, streak: 0, best: 0, dates: 0 });
+  // Fin d'une chanson en mode écrit. round = { joueur: { t, a, ms } }. Renvoie les gains. kind : règle de la manche, times : 2 quand les points doublent.
+  const settle = (players, round, times, kind = 'classic') => {
+    const ids = Object.keys(players), x = times === true ? 2 : +times || 1, full = ids.filter(i => round[i]?.t && round[i]?.a).sort((x, y) => round[x].ms - round[y].ms), res = {};
     for (const i of ids) {
-      const p = players[i], r = round[i] || {}, all = !!(r.t && r.a), fast = ids.length > 1 && full[0] === i;
-      p.streak = all ? p.streak + 1 : 0; p.best = Math.max(p.best, p.streak); p.titles += +!!r.t; p.artists += +!!r.a; p.fast += +fast;
-      const fire = p.streak >= 3, gain = (+!!r.t + +!!r.a + +fast + +fire) * (last ? 2 : 1);
-      p.score += gain; res[i] = { t: !!r.t, a: !!r.a, fast, fire, gain };
+      const p = players[i], r = round[i] || {}, all = kind === 'frise' ? !!r.ok : !!(r.t && r.a), fast = kind === 'classic' && ids.length > 1 && full[0] === i;
+      p.streak = all ? p.streak + 1 : 0; p.best = Math.max(p.best, p.streak); p.titles += +!!r.t; p.artists += +!!r.a; p.fast += +fast; p.dates = (p.dates || 0) + +!!r.ok;
+      const fire = kind !== 'flash' && p.streak >= 3, gain = ((r.ok ? 2 : 0) + (r.t ? worth('t', kind, r.st) : 0) + +!!r.a + +fast + +fire) * x;
+      p.score += gain; res[i] = { t: !!r.t, a: !!r.a, ok: !!r.ok, fast, fire, gain };
     }
     return res;
   };
+
+  // ---- Intro éclair : l'extrait repart du début, de plus en plus long. ----
+  // len : secondes de musique, pts : ce que vaut le titre, chaque étape laisse le temps de répondre.
+  const FLASH = [{ len: 1, pts: 4 }, { len: 3, pts: 3 }, { len: 6, pts: 2 }, { len: 12, pts: 1 }], THINK = 5;
+  const FLASH_SECS = FLASH.reduce((n, e) => n + e.len + THINK, 0);
+  // Étape en cours après ms millisecondes, et l'instant où elle a commencé.
+  const flash = ms => { let at = 0, i = 0; while (i < FLASH.length - 1 && ms >= at + (FLASH[i].len + THINK) * 1000) at += (FLASH[i++].len + THINK) * 1000; return { i, at, ...FLASH[i], end: at + (FLASH[i].len + THINK) * 1000 }; };
+  const worth = (k, kind, step = 0) => (k === 't' && kind === 'flash' ? FLASH[Math.min(3, Math.max(0, step | 0))].pts : 1);
+
+  // ---- La frise : chacun range les chansons par année. line : [[identifiant, année], …] triée. ----
+  // Une année de marge : la sortie d'une chanson et son succès tombent souvent à cheval sur deux ans.
+  const fits = (line, slot, year) => slot >= 0 && slot <= line.length && (!slot || line[slot - 1][1] <= year + 1) && (slot === line.length || line[slot][1] >= year - 1);
+  const insert = (line, id, year) => [...line, [id, year]].sort((a, b) => a[1] - b[1]);
+
+  // ---- Soirée en manches : quatre règles différentes, et une finale qui compte double. ----
+  const NAMES = { classic: 'Blind test', flash: 'Intro éclair', frise: 'La frise', sprint: 'Le sprint', final: 'La finale' };
+  // dates : tout le monde a un téléphone et les chansons couvrent plusieurs époques ; sinon un sprint remplace la frise.
+  const program = (game, n, secs, dates = true) => {
+    const one = (k, n, x = 1) => ({ k: k === 'flash' || k === 'frise' ? k : 'classic', name: NAMES[k], n, x, secs: k === 'flash' ? FLASH_SECS : k === 'frise' ? Math.max(20, secs) : k === 'sprint' ? 10 : secs });
+    if (game === 'soiree') return [one('classic', n), one('flash', n), one(dates ? 'frise' : 'sprint', n), one('final', n, 2)];
+    return [one(game === 'frise' && !dates ? 'classic' : game, n)];
+  };
+  // Manche de la chanson n : son numéro, sa première chanson et sa dernière.
+  const roundAt = (plan, n) => { let from = 0; for (let i = 0; i < plan.length; i++) { if (n < from + plan[i].n || i === plan.length - 1) return { i, from, to: from + plan[i].n - 1, ...plan[i] }; from += plan[i].n; } };
+
+  // ---- Équipes ----
+  const TEAMS = ['Les Roses', 'Les Jaunes', 'Les Bleus', 'Les Verts'];
+  // Répartition équilibrée : on garde les choix déjà faits, les autres vont dans l'équipe la moins nombreuse.
+  const share = (ids, teams, chosen = {}) => { const out = {}, n = Array(teams).fill(0); for (const id of ids) if (Number.isInteger(chosen[id]) && chosen[id] >= 0 && chosen[id] < teams) { out[id] = chosen[id]; n[out[id]]++; } for (const id of ids) if (out[id] === undefined) { out[id] = n.indexOf(Math.min(...n)); n[out[id]]++; } return out; };
+  // Ce que l'équipe a trouvé : le titre de l'un et l'artiste d'un autre s'additionnent, au temps du dernier des deux.
+  const merge = list => { const first = k => list.filter(r => r?.[k]).sort((x, y) => (x[k + 'ms'] ?? x.ms ?? 0) - (y[k + 'ms'] ?? y.ms ?? 0))[0], t = first('t'), a = first('a'); return { t: !!t, a: !!a, st: t?.st, ms: t && a ? Math.max(t.tms ?? t.ms ?? 0, a.ams ?? a.ms ?? 0) : undefined, ok: list.some(r => r?.ok) }; };
   // Classement avec ex æquo : 1, 1, 3…
   const ranking = list => { const l = [...list].sort((a, b) => b.score - a.score); return l.map(p => ({ ...p, rank: 1 + l.filter(q => q.score > p.score).length })); };
-  return { check, pool, draw, daily, streak, player, settle, ranking };
+  return { check, pool, draw, daily, streak, player, settle, ranking, FLASH, FLASH_SECS, flash, worth, fits, insert, program, roundAt, NAMES, TEAMS, share, merge };
 })();
 if (typeof module !== 'undefined') module.exports = Blind;

@@ -41,6 +41,8 @@ const Player = (() => {
   // Adresses gardées quatre minutes, et demandées d'avance : l'extrait part tout de suite.
   const kept = new Map(), keep = (key, make) => { const e = kept.get(key); if (e && Date.now() - e.at < 24e4) return e.p; const p = make(); kept.set(key, { at: Date.now(), p }); p.catch(() => kept.delete(key)); if (kept.size > 60) kept.delete(kept.keys().next().value); return p; };
   const songClip = s => keep(s.slice(0, 2).join('|'), () => preview(s)), warm = s => { if (!window.claude) songClip(s).catch(() => {}); };
+  // Retrouve chez Deezer une chanson écrite à la main (mes listes).
+  const find = async song => { const e = ((await ask('search?limit=10&q=' + encodeURIComponent(song.slice(0, 2).join(' ').trim()))).data || []).find(e => e.preview && plain(e.title).startsWith(plain(song[0])) && (!song[1] || plain(song[1]).includes(plain(e.artist.name)) || plain(e.artist.name).includes(plain(song[1])))); return e ? { id: e.id, md5: /^[0-9a-f]{32}$/.test(e.album?.md5_image || '') ? e.album.md5_image : '', artist: String(e.artist.name).slice(0, 200) } : null; };
   // Extrait d'un titre connu par son identifiant (blind test).
   const clip = id => keep(id, () => byId(id));
   const byId = async id => { const r = await ask('track/' + id); if (!/^https:\/\/[\w.-]+\.dzcdn\.net\//.test(r?.preview || '')) throw { code: 'nopreview' }; return r.preview; };
@@ -72,5 +74,5 @@ const Player = (() => {
       set({ key, status: 'failed', why, url });
     }
   };
-  return { toggle, stop, clip, warm, links, match, get time() { return state.status === 'playing' ? audio.currentTime : 0; }, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
+  return { toggle, stop, clip, warm, find, get src() { return audio.src; }, links, match, get time() { return state.status === 'playing' ? audio.currentTime : 0; }, get progress() { return state.status === 'playing' && audio.duration > 1 ? audio.currentTime / audio.duration : 0; }, get state() { return state; }, onchange: f => { notify = f; } };
 })();

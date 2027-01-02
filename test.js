@@ -39,7 +39,7 @@ console.log('OK');
   const B = require('./blind.js'), { SONGS: all, THEMES, LIBRARY: L } = require('./library.js');
   for (const q of ['Last Christmas par Wham', 'Last Christmas by Wham!', 'Last Christmas de Wham']) { const c = B.check(q, ['Last Christmas', 'Wham!']); assert(c.t && c.a, q); }
   assert.equal(new Set(all.map(s => s[2])).size, all.length); assert.equal(new Set(all.map(s => (s[0] + '|' + s[1]).toLowerCase())).size, all.length);
-  assert(all.every(s => s[0] && s[1] && s[2] > 0 && s[3] >= 1940 && s[3] <= 2026 && 'fw'.includes(s[4])));
+  assert(all.every(s => s[0] && s[1] && s[2] > 0 && s[3] >= 1930 && s[3] <= 2026 && 'fw'.includes(s[4])));
   assert.deepEqual(THEMES.map(t => t.k), Object.keys(L)); assert(Object.values(L).every(l => l.length > 15));
   { // les titres des tops ont tous un extrait connu
     const src = require('fs').readFileSync(__dirname + '/deezer.js', 'utf8'), D = new Function(src + ';return DEEZER')(), lib = new Set(all.map(s => (s[0] + '|' + s[1]).toLowerCase()));
@@ -72,6 +72,22 @@ console.log('OK');
   const P = { a: B.player('A'), b: B.player('B') }; let r;
   for (let i = 0; i < 3; i++) r = B.settle(P, { a: { t: 1, a: 1, ms: 5 }, b: { t: 1, ms: 1 } }, i === 2);
   assert.equal(r.a.gain, 8); assert.equal(P.a.score, 14); assert.equal(P.b.score, 4); assert.deepEqual(B.ranking([{ score: 1 }, { score: 3 }, { score: 3 }]).map(p => p.rank), [1, 1, 3]);
+
+  // intro éclair : 4, 3, 2 puis 1 point pour le titre, toujours 1 pour l'artiste
+  { const F = { a: B.player('A'), b: B.player('B') }, x = B.settle(F, { a: { t: 1, a: 1, st: 0, ms: 1 }, b: { t: 1, st: 3, ms: 2 } }, 1, 'flash'); assert.deepEqual([x.a.gain, x.b.gain], [5, 1]); assert.equal(B.settle(F, { a: { t: 1, st: 1 } }, 2, 'flash').a.gain, 6);
+    assert.deepEqual([0, 5999, 6000, 13999, 14000, 24999, 25000, 41999].map(ms => B.flash(ms).i), [0, 0, 1, 1, 2, 2, 3, 3]); }
+  // la frise : un an de tolérance, et la ligne reste toujours rangée
+  { const l = [[1, 1980], [2, 1990], [3, 1990], [4, 2005]]; assert(B.fits(l, 1, 1985) && !B.fits(l, 0, 1985) && !B.fits(l, 2, 1985)); assert([1, 2, 3].every(s => B.fits(l, s, 1990)) && !B.fits(l, 4, 1990) && B.fits(l, 4, 2004) && B.fits(l, 0, 1981) && !B.fits(l, 5, 2020) && !B.fits(l, -1, 1900));
+    for (let i = 0; i < 300; i++) { let k = []; for (let n = 0; n < 12; n++) { const y = 1960 + Math.floor(Math.random() * 65), good = Array.from({ length: k.length + 1 }, (_, s) => s).filter(s => B.fits(k, s, y)); assert(good.length, 'aucune bonne place'); k = B.insert(k, n, y); } assert(k.every((x, n) => !n || k[n - 1][1] <= x[1])); }
+    const F = { a: B.player('A') }; let g; for (let i = 0; i < 3; i++) g = B.settle(F, { a: { ok: true } }, 1, 'frise').a.gain; assert.equal(g, 3); assert.equal(F.a.dates, 3); assert.equal(B.settle(F, { a: { ok: false } }, 1, 'frise').a.gain, 0); }
+  // soirée : quatre manches qui se suivent sans trou, la finale compte double
+  for (const d of [true, false]) for (const n of [3, 5, 8, 10]) { const p = B.program('soiree', n, 30, d); assert.equal(p.length, 4); assert.equal(p[3].x, 2); assert.equal(p.some(x => x.k === 'frise'), d); const all = p.reduce((s, x) => s + x.n, 0); for (let i = 0, was = 0; i < all; i++) { const x = B.roundAt(p, i); assert(x.from <= i && i <= x.to && x.i >= was && x.i - was < 2); was = x.i; } }
+  // équipes : équilibrées, les choix sont respectés, la réponse d'un seul vaut pour tous
+  { const ids = [...'abcdefg'], s = B.share(ids, 3, { a: 2, b: 2, c: 9 }), n = [0, 1, 2].map(k => ids.filter(i => s[i] === k).length); assert.equal(s.a, 2); assert.equal(s.b, 2); assert(Math.max(...n) - Math.min(...n) < 2); assert.deepEqual(B.merge([{ t: 1, ms: 3 }, undefined, { a: 1, ms: 9 }]).ms, 9); assert(!B.merge([{}, undefined]).t); }
+  // top 10 : avec un goût constant, le classement final est exact et pose un nombre raisonnable de questions
+  for (const size of [8, 16, 32, 64]) for (let i = 0; i < 25; i++) { const g = E.create('x', Array.from({ length: size }, (_, k) => ['t' + k, 'a' + k])), love = E.shuffle([...Array(size).keys()]), better = (x, y) => love[x] < love[y]; let d; while ((d = E.next(g))) E.choose(g, better(d.pair[0], d.pair[1]) ? 0 : 1); const extra = []; let q = 0, x; while ((x = E.top(g, 10, extra)).ask) { const [p, r] = x.ask; extra.push(better(p, r) ? [p, r] : [r, p]); assert(++q < 90, 'trop de questions'); } assert.deepEqual(x.top, [...love.keys()].sort((p, r) => love[p] - love[r]).slice(0, Math.min(10, size))); }
+  // Noël ne sort que dans son thème, et chaque nouveau thème a de quoi jouer
+  for (const k in L) if (k !== 'noel') assert(!L[k].some(s => s[5].includes('N')), 'Noël dans ' + k); for (const k of ['metal', 'indie', 'punk', 'reggae', 'afro', 'jazz', 'kpop', 'zouk', 'rai', 'boys', 'musical', 'eurovision', 'noel']) assert(L[k].length > 15, k);
 }
 console.log('OK blind test');
 (async () => { // hors ligne : la nouvelle page ne remplace l'ancienne que si tous ses fichiers sont là

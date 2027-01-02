@@ -4,11 +4,22 @@ const BlindUI = ctx => {
   const BR = ctx.BR, short = k => { const t = BR.OF.get(k); return t.g === 'fr' || t.g === 'w' ? `${t.g === 'fr' ? 'France' : 'Monde'} ${t.k.split(' ')[1]}` : t.g === 'y' ? t.name : t.full; };
   const DECADES = Object.fromEntries(THEMES.filter(t => t.g === 'fr' || t.g === 'w').map(t => [t.k, LIBRARY[t.k]])), ALL = Object.keys(DECADES), keys = g => ALL.filter(k => k.startsWith(g + ' '));
   const TOTAL = SONGS.length, BYID = new Map(SONGS.map(s => [s[2], s]));
+  // Chansons qui ne viennent pas de la bibliothèque (mes listes) : leur fiche voyage avec la partie.
+  const OWN = new Map(), adopt = o => { const [t, a, id, m, c1, c2, y] = o; if (BYID.has(id) || !id) return; OWN.set(id, o); const s = [t, a, id, y || 0, 'w', '']; BYID.set(id, s); const k = (t + '|' + a).toLowerCase(); DEEZER[k] ||= [id, m, c1, c2]; if (y) YEAR[k] ||= y; return s; };
+  // Une liste perso devient un thème : chaque titre est retrouvé dans la bibliothèque, sinon chez Deezer.
+  const MINE = k => 'm ' + k, bring = l => { const k = MINE(l.id), out = []; for (const s of l.songs) { const key = s.slice(0, 2).join('|').toLowerCase(), d = DEEZER[key], x = SONGS.find(q => (q[0] + '|' + q[1]).toLowerCase() === key) || l.found?.[key] && (adopt(l.found[key]) || BYID.get(l.found[key][2])) || d && (adopt([s[0], s[1], d[0], d[1], d[2], d[3], yearOf(s)]) || BYID.get(d[0])); if (x && !out.includes(x)) out.push(x); } if (out.length > 3) { LIBRARY[k] = out; BR.OF.set(k, { k, g: 'mine', name: l.name, full: l.name }); } else delete LIBRARY[k]; return out; };
+  const gather = () => (S().custom || []).forEach(bring);
+  const seek = async (l, say) => { l.found ||= {}; const key = s => s.slice(0, 2).join('|').toLowerCase(), todo = l.songs.filter(s => !DEEZER[key(s)] && l.found[key(s)] === undefined); let n = 0; for (const s of todo) { say(++n, todo.length); const r = await Player.find(s).catch(() => null); l.found[key(s)] = r ? [s[0], s[1] || r.artist, r.id, r.md5, '', '', 0] : null; } save(); return bring(l).length; };
   const READY = 3200, SHOW = 9000;
-  let due = 0, tries = [], cur = '', from = 0, buzz = null, near = '', sung = '', late = false, loaded = false, failed = false, blocked = false, lost = false, focused = '', seq = 0, grace = 0, held = 0, first = null, paused = false, copied = '', pause = 0, shownAt = 0, trail = { uid: '', l: [] };
+  let due = 0, pin = null, pins = 0, tries = [], cur = '', from = 0, buzz = null, near = '', sung = '', late = false, loaded = false, failed = false, blocked = false, lost = false, focused = '', seq = 0, grace = 0, held = 0, first = null, paused = false, copied = '', pause = 0, shownAt = 0, trail = { uid: '', l: [] };
   const now = () => performance.now(), TAB = Room.uid(); // TAB : cette ouverture de page, pour repérer un rechargement
   const host = () => !!S().bt && !guest();
-  const set = () => { const o = { mode: 'write', play: true, n: 20, secs: 30, clue: true, sound: 'all', ans: 5, lvl: 'mix', themes: [], locals: [], ...S().btSet }; o.themes = o.themes.filter(k => LIBRARY[k]); return o; };
+  const set = () => { const o = { game: 'classic', teams: 0, rn: 5, mode: 'write', play: true, n: 20, secs: 30, clue: true, sound: 'all', ans: 5, lvl: 'mix', themes: [], locals: [], ...S().btSet }; o.themes = o.themes.filter(k => LIBRARY[k]); return o; };
+  // La frise demande des années : tout le monde a un téléphone, et les chansons s'étalent sur plusieurs époques.
+  const spread = s => { const l = pool(s); return l.length > 7 && l.every(x => x[3]) && new Set(l.map(x => x[3])).size > 7; }, dated = s => spread(s) && (solo() || !s.locals.length && (people.size > 0 || s.mode === 'write' || s.game === 'frise'));
+  const rounds = (s = set()) => { const max = pool(s).length, n = s.game === 'soiree' ? Math.max(1, Math.min(s.rn, Math.floor(max / 4))) : Math.min(s.n, max); return Blind.program(s.game, n, s.secs, dated(s)); }, count = l => l.reduce((n, r) => n + r.n, 0);
+  // Équipes : U, ce qui marque les points (des joueurs ou des équipes) ; unit, à qui appartient un joueur.
+  const U = b => (b.teams ? b.squads : b.players), unit = (b, id) => (b.teams ? 'e' + (b.players[id]?.team ?? 0) : id), crewOf = (b, u) => Object.keys(b.players).filter(id => 'e' + b.players[id].team === u);
   const pool = (s = set()) => Blind.pool(LIBRARY, s.themes, s.lvl);
   const change = o => { S().btSet = { ...set(), ...o }; save(); };
   const solo = () => S().room?.role !== 'host';
@@ -30,18 +41,34 @@ const BlindUI = ctx => {
   const hold = () => { if (wants && !snd.paused) { snd.pause(); paused = true; } }, buzzing = () => !!(buzz || first || grace);
   // La musique tourne pendant l'extrait et quand la réponse est là, jamais une fois le temps écoulé.
   const plays = b => b.phase === 'reveal' || b.phase === 'play' && !b.over;
+  // Intro éclair : à chaque étape l'extrait repart du début et s'arrête tout seul. Le chrono commun donne l'étape, sans rien envoyer de plus.
+  let leg = '', cut = 0;
+  const gone = b => Math.max(0, b.secs * 1000 - (b.phase === 'buzz' ? held : Math.max(0, due - now()))), step = b => (b.over ? { ...Blind.flash(1e9), i: 3 } : Blind.flash(gone(b)));
+  const flashes = b => {
+    if (!b.id || !loaded || b.over || buzzing()) return; const f = step(b), k = cur + ':' + f.i; if (leg === k) return;
+    if (gone(b) > f.at + f.len * 1000) { leg = k; return; } // revenu d'un buzz après la fin de l'étape
+    leg = k; wants = true; clearTimeout(cut); const me = cur; try { snd.currentTime = 0; } catch {}
+    snd.play().then(() => { if (me !== cur) return; unlocked = true; blocked = false; if (!from) from = begun(); cut = setTimeout(() => { if (leg === k && state()?.phase === 'play') { snd.pause(); paused = true; } }, f.len * 1000); vivid(state()); patch(); }).catch(e => { if (me !== cur || e?.name === 'AbortError') return; blocked = true; leg = ''; patch(); });
+  };
+  // L'onde suit la vraie musique dès que l'extrait est mesuré.
+  let clip = '', data = null;
+  const vivid = () => { const box = document.querySelector('.onde'), me = cur; if (!data || Fx.calm() || !box || snd.paused) return; Onde.play(box, data, () => snd.currentTime, () => cur === me && !snd.paused, () => { if (state()?.phase === 'play') dance(false, true); }); };
+  snd.addEventListener('playing', () => vivid());
+  const gauge = (id, url) => { clip = id; data = null; Onde.load(id, url).then(d => { if (clip === id) { data = d; vivid(); } }); };
   // Met le lecteur dans l'état demandé par la partie.
   const sync = b => {
-    if (!b || b.phase === 'end') { if (wants) { snd.pause(); wants = false; } return; }
+    if (!b || b.phase === 'end' || b.phase === 'round') { if (wants) { snd.pause(); wants = false; } return; }
     const key = b.uid + ':' + b.n;
     if (key !== cur) {
-      cur = key; late = b.phase === 'play'; tries = []; buzz = first = null; paused = false; near = ''; from = 0; loaded = failed = blocked = lost = false; copied = '';
+      cur = key; late = b.phase === 'play'; tries = []; buzz = first = null; paused = false; near = ''; from = 0; loaded = failed = blocked = lost = false; copied = ''; leg = ''; clearTimeout(cut); pin = null;
       if (wants) snd.pause(); wants = false; { const x = secret(b); if (x) Covers.warm([x]); } // pochette prête : elle s'affiche en même temps que chez l'hôte
       if (!b.id) { loaded = true; return; }
-      Player.clip(b.id).then(u => { if (cur !== key) return; snd.src = u; snd.load(); loaded = true; const p = state(); if (p && plays(p)) { wants = true; start(); } }).catch(() => { if (cur !== key) return; failed = true; if (guest()) setTimeout(() => { if (cur === key) { cur = ''; sync(state()); } }, 2000); });
+      Player.clip(b.id).then(u => { if (cur !== key) return; snd.src = u; snd.load(); loaded = true; gauge(b.id, u); const p = state(); if (p?.kind === 'flash' && p.phase === 'play') return flashes(p); if (p && plays(p)) { wants = true; start(); } }).catch(() => { if (cur !== key) return; failed = true; if (guest()) setTimeout(() => { if (cur === key) { cur = ''; sync(state()); } }, 2000); });
       return;
     }
     if (!b.id || !loaded) { if (!b.id && b.phase === 'play' && !from) from = begun(); return; }
+    if (b.kind === 'flash' && b.phase === 'play' && !b.over) return flashes(b);
+    if (b.kind === 'flash') { clearTimeout(cut); if (b.phase === 'reveal' && wants && snd.paused) paused = true; }
     const on = plays(b);
     if (on && !wants) { wants = true; if (b.phase === 'reveal' && snd.ended) snd.currentTime = 0; start(); }
     else if (on && paused && (b.phase === 'reveal' || !buzzing())) { paused = false; start(); }
@@ -50,11 +77,16 @@ const BlindUI = ctx => {
 
   // ---- Hôte ----
   const song = b => b.songs[b.n];
-  const last = b => b.n === b.total - 1;
+  const last = b => b.n === b.total - 1, times = b => (b.x2 ? 2 : 1);
+  // Règle de la chanson en cours : elle change à chaque manche.
+  const place = b => { const r = Blind.roundAt(b.plan, b.n), dates = r.k === 'frise'; Object.assign(b, { kind: r.k, rnd: { i: r.i, of: b.plan.length, name: r.name, n: r.n, at: b.n - r.from }, x2: r.x > 1 || b.plan.length === 1 && last(b), mode: dates ? 'write' : b.base, voice: !dates && b.talk, secs: r.secs, out: b.sound === 'tv' && !ctx.screens() ? 'host' : b.sound }); if (dates && b.n === r.from) b.lines = {}; };
+  const lineOf = (b, u) => { if (!b.lines) b.lines = {}; return b.lines[u] ||= [[b.seed[2], yearOf(b.seed)]]; };
+  const squad = (b, t) => ({ ...Blind.player(Blind.TEAMS[t]), team: t });
   const present = b => Object.keys(b.players).filter(id => id === S().me.id || b.players[id].local || people.has(id));
   const roster = b => {
-    if (b.mode === 'write' || b.play) b.players[S().me.id] ||= Blind.player(S().me.name || 'Toi');
+    if (b.base === 'write' || b.play) b.players[S().me.id] ||= Blind.player(S().me.name || 'Toi');
     if (!b.solo) people.forEach((p, id) => { b.players[id] ||= Blind.player(p.name); b.players[id].name = p.name; });
+    if (b.teams) { const t = Blind.share(Object.keys(b.players), b.teams, S().teamOf); for (const id in t) if (b.players[id].team === undefined) b.players[id].team = t[id]; for (let i = 0; i < b.teams; i++) b.squads['e' + i] ||= squad(b, i); }
   };
   // Un buzz ne vaut que pour la manche en cours.
   const forget = p => { if (buzz && buzz.s !== seq) buzz = null; if (first && (first.s !== seq || p !== 'play')) first = null; };
@@ -62,30 +94,36 @@ const BlindUI = ctx => {
     // La réponse part d'abord chez les invités ; l'hôte l'affiche quand elle leur est arrivée, pour que tout s'ouvre ensemble.
     const l = p === 'reveal' && people.size ? Math.min(300, Math.max(...[...people.keys()].map(Room.lag))) : 0; if (l > 8) { tell(); const k = cur; setTimeout(() => { if (cur === k) show(); }, l); } else show();
     const nx = p === 'play' && b.songs[b.n + 1]; if (nx) { Player.clip(nx[2]).catch(() => {}); Covers.warm([nx]); } }; // la chanson suivante se prépare pendant celle-ci
-  const show = () => { const b = S().bt; sync(pub()); if (S().view !== 'bt') return; b.phase === 'end' || !document.querySelector('#bt') ? render() : patch(); tell(); };
+  const show = () => { const b = S().bt; sync(pub()); if (S().view !== 'bt') return; ['end', 'round'].includes(b.phase) || !document.querySelector('#bt') || document.querySelector('#bt.manche') ? render() : patch(); tell(); };
   const begin = (day, lucky) => {
-    const s = day ? { ...set(), themes: ALL, n: 10, secs: 20, clue: true, lvl: 'easy' } : lucky ? { ...set(), themes: [lucky], n: 10, lvl: 'easy' } : set(), alone = !!day || !!lucky || solo(), max = pool(s).length, total = Math.min(s.n, max);
-    const l = day ? Blind.daily(DECADES, day, total + 4) : Blind.draw(LIBRARY, s.themes, Math.min(max, total + 8), S().heardIds || [], undefined, s.lvl);
+    const s = day ? { ...set(), themes: ALL, n: 10, secs: 20, clue: true, lvl: 'easy' } : lucky ? { ...set(), themes: [lucky], n: 10, lvl: 'easy' } : set(), alone = !!day || !!lucky || solo(), max = pool(s).length, plan = day || lucky ? Blind.program('classic', Math.min(s.n, max), s.secs) : rounds(s), total = count(plan), teams = alone ? 0 : s.teams, frise = plan.some(r => r.k === 'frise');
+    const l = day ? Blind.daily(DECADES, day, total + 4) : Blind.draw(LIBRARY, s.themes, Math.min(max, total + 9), S().heardIds || [], undefined, s.lvl);
     S().game = S().game?.remote ? null : S().game;
-    S().bt = { uid: Room.uid(), daily: day || '', lucky: !!lucky, solo: alone, mode: alone || s.mode === 'write' ? 'write' : 'gm', voice: !alone && s.mode === 'voice', play: !alone && s.mode !== 'write' && s.play, ans: s.ans, name: day ? 'Défi du jour' : listName(s.themes), themes: s.themes, lvl: s.lvl, trail: [], songs: l.slice(0, total), spare: l.slice(total), total, n: 0, secs: s.secs, clue: s.clue && (alone || s.mode === 'write'), sound: alone ? 'all' : s.sound, players: {}, round: {}, buzz: null, over: false, peek: false, res: null, hist: [], phase: 'ready' };
-    const b = S().bt; if (b.play) roster(b); /* toi en premier */ if (b.mode === 'gm') s.locals.forEach((n, i) => { b.players['l' + i] = { ...Blind.player(n), local: true }; });
+    S().bt = { uid: Room.uid(), daily: day || '', lucky: !!lucky, solo: alone, plan, base: alone || s.mode === 'write' ? 'write' : 'gm', talk: !alone && s.mode === 'voice', teams, squads: {}, play: !alone && s.mode !== 'write' && s.play, ans: s.ans, name: day ? 'Défi du jour' : listName(s.themes), themes: s.themes, lvl: s.lvl, trail: [], songs: l.slice(0, total), seed: l[total] || l[0], spare: l.slice(total + 1), total, n: 0, clue: s.clue && (alone || s.mode === 'write'), sound: alone ? 'all' : s.sound, players: {}, round: {}, buzz: null, over: false, peek: false, res: null, hist: [], phase: 'ready' };
+    const b = S().bt; place(b); S().last = [...s.themes.slice(0, 3), ...(S().last || []).filter(k => !s.themes.slice(0, 3).includes(k))].slice(0, 8); if (b.play) roster(b); /* toi en premier */ if (b.mode === 'gm') s.locals.forEach((n, i) => { b.players['l' + i] = { ...Blind.player(n), local: true }; });
     if (S().room) S().room.open = false;
-    roster(b); cur = ''; go('bt'); phase('ready', READY);
+    roster(b); cur = ''; go('bt'); b.plan.length > 1 ? phase('round') : phase('ready', READY);
   };
   const nextSong = () => {
     const b = S().bt;
-    if (b.voice) Object.entries(b.players).forEach(([id, p]) => { const got = b.round[id]?.t || b.round[id]?.a; p.fast += +!!got; p.streak = got ? p.streak + 1 : 0; p.best = Math.max(p.best, p.streak); });
+    if (b.voice) Object.entries(U(b)).forEach(([id, p]) => { const got = b.round[id]?.t || b.round[id]?.a; p.fast += +!!got; p.streak = got ? p.streak + 1 : 0; p.best = Math.max(p.best, p.streak); });
     if (b.n + 1 >= b.total) return finish();
-    b.n++; b.round = {}; b.buzz = null; b.over = b.peek = false; b.res = null; grace = 0; seq++; roster(b); phase('ready', READY);
+    b.n++; b.round = {}; b.buzz = null; b.over = b.peek = false; b.res = null; grace = 0; seq++; place(b); roster(b); b.plan.length > 1 && !b.rnd.at ? phase('round') : phase('ready', READY);
   };
-  const given = b => Object.fromEntries(Object.keys(b.players).map(id => { const r = b.round[id] || {}; return [id, { t: !!r.t, a: !!r.a, fast: false, fire: false, gain: r.gain || 0 }]; }));
+  const given = b => Object.fromEntries(Object.keys(U(b)).map(u => { const l = [b.round[u], ...(b.teams ? crewOf(b, u).map(id => b.round[id]) : [])].filter(Boolean), has = k => l.some(r => r[k]); return [u, { t: has('t'), a: has('a'), fast: false, fire: false, gain: l.reduce((n, r) => n + (r.gain || 0), 0) }]; }));
   // Fil de la partie : ce que l'hôte (ou, à l'oral, le groupe) a trouvé à chaque chanson. 2 : les deux, 1 : la moitié, 0 : rien.
-  const mark = b => { const me = b.mode === 'write' ? [b.res[S().me.id] || {}] : Object.values(b.res), has = k => +me.some(r => r[k]); (b.trail ||= [])[b.n] = has('t') + has('a'); };
-  const record = b => { const who = k => Object.keys(b.res).filter(id => b.res[id][k]).map(id => b.players[id].name); return { id: song(b)[2], t: who('t'), a: who('a') }; };
+  const mark = b => { const me = b.mode === 'write' ? [b.res[unit(b, S().me.id)] || {}] : Object.values(b.res), has = k => +me.some(r => r[k] || r.ok); (b.trail ||= [])[b.n] = has('t') + has('a'); };
+  const record = b => { const who = k => Object.keys(b.res).filter(id => b.res[id][k] || b.res[id].ok).map(id => U(b)[id].name); return { k: b.kind, id: song(b)[2], t: who('t'), a: who('a') }; };
   const reveal = () => {
     const b = S().bt; if (!['play', 'buzz', 'ready'].includes(b.phase)) return;
     roster(b); b.buzz = null; grace = 0;
-    if (b.mode === 'write') b.res = Blind.settle(b.players, b.round, last(b));
+    if (b.kind === 'frise') {
+      const y = yearOf(song(b)); for (const u in U(b)) { const r = b.round[u] ||= {}, l = lineOf(b, u); r.ok = r.slot !== undefined && Blind.fits(l, r.slot, y); if (r.ok) { b.lines[u] = Blind.insert(l, song(b)[2], y); if (b.teams && b.players[r.by]) b.players[r.by].dates++; } }
+      b.res = Blind.settle(U(b), b.round, times(b), 'frise');
+    } else if (b.mode === 'write' && b.teams) {
+      for (const id in b.players) { const r = b.round[id] || {}, p = b.players[id]; p.titles += +!!r.t; p.artists += +!!r.a; }
+      b.res = Blind.settle(b.squads, Object.fromEntries(Object.keys(b.squads).map(u => [u, Blind.merge(crewOf(b, u).map(id => b.round[id]))])), times(b), b.kind);
+    } else if (b.mode === 'write') b.res = Blind.settle(b.players, b.round, times(b), b.kind);
     else b.res = given(b);
     b.hist.push(record(b)); mark(b);
     S().heardIds = [song(b)[2], ...(S().heardIds || [])].slice(0, 1500);
@@ -100,16 +138,22 @@ const BlindUI = ctx => {
   const finish = () => {
     const b = S().bt, me = b.players[S().me.id];
     if (b.daily) noteDaily(b);
-    else if (b.solo) { const p = Math.round((me.titles + me.artists) / (b.total * 2) * 100); b.pct = p; const all = S().btRecs ||= {}, k = recKey(b.themes, b.lvl); b.best = all[k] ?? null; b.record = p > (b.best ?? 0); all[k] = Math.max(p, b.best ?? 0); S().btBest = Math.max(p, S().btBest || 0); }
+    else if (b.solo) { const p = Math.round((me.titles + me.artists + 2 * (me.dates || 0)) / (b.total * 2) * 100); b.pct = p; const game = b.plan.length > 1 ? 'soiree' : b.kind, all = S().btRecs ||= {}, k = recKey(b.themes, b.lvl) + (game === 'classic' ? '' : '|' + game); b.best = all[k] ?? null; b.record = p > (b.best ?? 0); all[k] = Math.max(p, b.best ?? 0); S().btBest = Math.max(p, S().btBest || 0); }
     phase('end');
   };
   // Réponses écrites d'un joueur (liste complète à chaque envoi : une perte est rattrapée à l'envoi suivant).
   const answers = (id, list, tab) => {
-    const b = S().bt; if (b.mode !== 'write' || b.phase !== 'play' || !b.players[id]) return;
+    const b = S().bt; if (b.mode !== 'write' || b.kind === 'frise' || b.phase !== 'play' || !b.players[id]) return;
     const r = b.round[id] ||= {}; let hit = false; if (r.tab !== tab) { r.tab = tab; r.seen = 0; }
-    list.slice(r.seen).forEach(x => { r.seen++; const c = Blind.check(x.q, song(b)); if (c.t && !r.t) hit = r.t = true; if (c.a && !r.a) hit = r.a = true; if (r.t && r.a && r.ms === undefined) r.ms = x.ms; });
+    list.slice(r.seen).forEach(x => { r.seen++; const c = Blind.check(x.q, song(b)); if (c.t && !r.t) { hit = r.t = true; r.tms = x.ms; r.st = Blind.flash(x.ms).i; } if (c.a && !r.a) { hit = r.a = true; r.ams = x.ms; } if (r.t && r.a && r.ms === undefined) r.ms = x.ms; });
     if (!hit) return; save(); patch(); tell();
-    if (present(b).every(i => b.round[i]?.t && b.round[i]?.a)) { const k = cur; due = Math.min(due, now() + 700); setTimeout(() => { if (k === cur && b.phase === 'play') reveal(); }, 700); }
+    if ([...new Set(present(b).map(i => unit(b, i)))].every(u => { const l = b.teams ? crewOf(b, u) : [u]; return ['t', 'a'].every(k => l.some(i => b.round[i]?.[k])); })) { const k = cur; due = Math.min(due, now() + 700); setTimeout(() => { if (k === cur && b.phase === 'play') reveal(); }, 700); }
+  };
+  // La frise : chacun (ou chaque équipe) choisit une place, puis valide. Quand tout le monde a validé, l'année s'affiche.
+  const pinned = (id, f) => {
+    const b = S().bt; if (b.kind !== 'frise' || b.phase !== 'play' || !b.players[id]) return; const u = unit(b, id), r = b.round[u] ||= {}, p = b.players[id];
+    if (!(f.n > (p.pin || 0))) return; p.pin = f.n; if (!r.lock && Number.isInteger(f.s) && f.s >= 0 && f.s <= lineOf(b, u).length) { r.slot = f.s; r.by = id; r.lock = !!f.ok; }
+    save(); patch(); tell(); if ([...new Set(present(b).map(i => unit(b, i)))].every(x => b.round[x]?.lock)) { const k = cur; due = Math.min(due, now() + 600); setTimeout(() => { if (k === cur && b.phase === 'play') reveal(); }, 600); }
   };
   // Le buzz sonne à l'arrivée du premier appui, une seule fois, avec le son du joueur.
   let rung = '';
@@ -136,20 +180,20 @@ const BlindUI = ctx => {
     if (wait > 1) { grace = now() + wait; verdictAt = setTimeout(settleBuzz, wait); return; }
     pressedAt = 0; grace = 0; const f = buzzers()[0]; if (f) floor(f[0]);
   };
-  const floor = id => { const b = S().bt; if (!['play', 'buzz'].includes(b.phase)) return; ring(id); if (b.phase === 'play') held = b.over ? 0 : Math.max(4000, due - now()); b.buzz = id; floorAt = now(); grace = pressedAt = 0; clearTimeout(verdictAt); Room.send({ t: 'bz', k: b.uid + ':' + b.n, s: seq, who: id, ok: 1 }); phase('buzz', b.ans * 1000); };
+  const floor = id => { const b = S().bt; if (!['play', 'buzz'].includes(b.phase)) return; ring(id); if (b.phase === 'play') held = b.over ? 0 : Math.max(b.kind === 'flash' ? 1500 : 4000, due - now()); if (!b.step || b.phase === 'play') b.step = b.kind === 'flash' ? step({ ...b, phase: 'buzz' }).i : 0; b.buzz = id; floorAt = now(); grace = pressedAt = 0; clearTimeout(verdictAt); Room.send({ t: 'bz', k: b.uid + ':' + b.n, s: seq, who: id, ok: 1 }); phase('buzz', b.ans * 1000); };
   // À voix haute : l'hôte coche ce que chacun a trouvé. Un second appui retire le point, même une fois la réponse donnée.
   const give = (id, x) => {
-    const b = S().bt, p = b.players[id]; if (!b.voice || !p || !['play', 'reveal'].includes(b.phase)) return;
-    const r = b.round[id] ||= {}, on = !r[x], m = (last(b) ? 2 : 1) * (on ? 1 : -1); r[x] = on; r.gain = (r.gain || 0) + m; p.score += m; p[x === 't' ? 'titles' : 'artists'] += on ? 1 : -1; if (on) Fx.sfx('good');
+    const b = S().bt, p = U(b)[id]; if (!b.voice || !p || !['play', 'reveal'].includes(b.phase)) return;
+    const r = b.round[id] ||= {}, on = !r[x]; if (on && x === 't') r.st = b.phase === 'play' && b.kind === 'flash' ? step(b).i : r.st ?? 3; const m = times(b) * Blind.worth(x, b.kind, r.st) * (on ? 1 : -1); r[x] = on; r.gain = (r.gain || 0) + m; p.score += m; p[x === 't' ? 'titles' : 'artists'] += on ? 1 : -1; if (on) Fx.sfx('good');
     if (b.phase === 'reveal') { b.res = given(b); b.hist[b.hist.length - 1] = record(b); mark(b); }
     else if (['t', 'a'].every(k => Object.values(b.round).some(q => q[k]))) return reveal();
     save(); patch(); tell();
   };
   const judge = k => {
     const b = S().bt, id = b.buzz, p = b.players[id]; if (b.phase !== 'buzz' || !p) return;
-    Fx.sfx(k === 'no' ? 'bad' : 'good'); const r = b.round[id] ||= {}, found = x => Object.values(b.round).some(q => q[x]), m = last(b) ? 2 : 1;
-    if (k === 'no') { r.out = true; p.streak = 0; if (b.peek) (b.round[S().me.id] ||= {}).out = true; } // il connaît la réponse : il ne buzze plus sur cette chanson
-    else for (const x of k === 'ta' ? ['t', 'a'] : [k]) if (!found(x)) { r[x] = true; r.gain = (r.gain || 0) + m; p.score += m; p[x === 't' ? 'titles' : 'artists']++; }
+    Fx.sfx(k === 'no' ? 'bad' : 'good'); const r = b.round[id] ||= {}, found = x => Object.values(b.round).some(q => q[x]), team = U(b)[unit(b, id)], mates = b.teams ? crewOf(b, unit(b, id)) : [id];
+    if (k === 'no') { mates.forEach(i => { (b.round[i] ||= {}).out = true; }); p.streak = team.streak = 0; if (b.peek) (b.round[S().me.id] ||= {}).out = true; } // il connaît la réponse : il ne buzze plus sur cette chanson
+    else for (const x of k === 'ta' ? ['t', 'a'] : [k]) if (!found(x)) { const m = times(b) * Blind.worth(x, b.kind, b.step); r[x] = true; r.gain = (r.gain || 0) + m; team.score += m; p[x === 't' ? 'titles' : 'artists']++; }
     if (k !== 'no') { p.fast++; p.streak++; p.best = Math.max(p.best, p.streak); }
     Object.values(b.round).forEach(q => { delete q.bz; }); b.buzz = null; seq++;
     if (b.play && k !== 'no' || found('t') && found('a')) return reveal(); // points donnés : la réponse s'affiche partout
@@ -161,6 +205,7 @@ const BlindUI = ctx => {
   const heard = (id, m) => {
     const b = S().bt; if (!b || !m || b.phase === 'end') return; roster(b);
     if (m.k !== b.uid + ':' + b.n) return;
+    if (m.f) pinned(id, { s: m.f.s, ok: !!m.f.ok, n: +m.f.n || 0 });
     if (Array.isArray(m.q)) answers(id, m.q.slice(0, 60).map(x => ({ q: text(x?.q, 120), ms: Math.max(0, +x?.ms || 0) })), text(m.j, 20));
     if (m.b && m.b.s === seq) press(id, m.b.ms, Room.when(id, m.b.at));
   };
@@ -188,6 +233,7 @@ const BlindUI = ctx => {
         else if (b.phase === 'reveal') nextSong();
       }
     }
+    if (!host()) { const p = live()?.bt; if (p?.kind === 'flash' && p.phase === 'play') flashes(p); } else if (b.kind === 'flash' && b.phase === 'play') flashes({ ...b, id: b.out === 'tv' ? 0 : song(b)[2] });
     // Un buzz annoncé mais jamais confirmé (hôte parti) : on rend la main.
     if (first && !first.ok && guest() && now() - first.t > 2500) { first = null; sync(state()); patch(); }
     tick();
@@ -196,19 +242,28 @@ const BlindUI = ctx => {
   // État envoyé aux invités. La réponse n'y figure qu'au moment du résultat.
   const pub = () => {
     const b = S().bt; if (!b) return null; const [t, a, id] = song(b), shown = ['reveal', 'end'].includes(b.phase);
-    return { uid: b.uid, mode: b.mode, voice: !!b.voice, play: !!b.play, ans: b.ans || 0, name: b.name, n: b.n, total: b.total, phase: b.phase, over: !!b.over, peek: !!b.peek, solo: b.solo, secs: b.secs, clue: b.clue, seq, id: b.phase === 'end' ? 0 : id, mute: b.sound !== 'all', left: due ? Math.max(1, Math.round(due - now())) : 0, answer: shown ? [t, a] : null, buzz: b.buzz, pct: b.pct, record: b.record, best: b.best, lucky: b.lucky, trail: b.trail || [],
-      players: Object.entries(b.players).map(([k, p]) => { const r = shown && b.res ? b.res[k] || {} : b.round[k] || {}; return { id: k, name: p.name, score: p.score, titles: p.titles, artists: p.artists, fast: p.fast, best: p.best, streak: p.streak, local: !!p.local, t: !!r.t, a: !!r.a, out: !!r.out, gain: (shown ? r.gain : 0) || 0, quick: !!r.fast, fire: !!r.fire }; }), hist: b.phase === 'end' ? b.hist : [], daily: b.daily, grid: b.grid };
+    if (b.kind === 'frise') Object.keys(U(b)).forEach(u => lineOf(b, u)); // chacun commence avec une première carte
+    const own = [...new Set([id, ...(b.kind === 'frise' ? Object.values(b.lines || {}).flat().map(x => x[0]) : []), ...(b.phase === 'end' ? b.hist.map(h => h.id) : [])])].filter(i => OWN.has(i)).map(i => OWN.get(i));
+    return { kind: b.kind, rnd: b.rnd, x2: !!b.x2, teams: b.teams || 0, base: b.base, own, lines: b.kind === 'frise' ? b.lines : null, pins: b.kind === 'frise' ? Object.fromEntries(Object.keys(U(b)).map(u => { const r = b.round[u] || {}; return [u, { s: r.slot ?? -1, ok: !!r.lock, good: shown && !!r.ok }]; })) : null, year: shown && b.kind === 'frise' ? yearOf(song(b)) : 0,
+      squads: b.teams ? Object.entries(b.squads).map(([k, q]) => { const r = shown && b.res ? b.res[k] || {} : given(b)[k], l = crewOf(b, k); return { id: k, team: q.team, name: q.name, score: q.score, best: q.best, streak: q.streak, t: !!r.t, a: !!r.a, ok: !!r.ok, out: l.length > 0 && l.every(i => b.round[i]?.out), gain: (shown || b.voice ? r.gain : 0) || 0, quick: !!r.fast, fire: !!r.fire, crew: l }; }) : [],
+      uid: b.uid, mode: b.mode, voice: !!b.voice, play: !!b.play, ans: b.ans || 0, name: b.name, n: b.n, total: b.total, phase: b.phase, over: !!b.over, peek: !!b.peek, solo: b.solo, secs: b.secs, clue: b.clue, seq, id: b.phase === 'end' || b.out === 'tv' ? 0 : id, song: id, snd: b.out || b.sound, left: due ? Math.max(1, Math.round(due - now())) : 0, answer: shown ? [t, a] : null, buzz: b.buzz, pct: b.pct, record: b.record, best: b.best, lucky: b.lucky, trail: b.trail || [],
+      players: Object.entries(b.players).map(([k, p]) => { const r = shown && b.res && !b.teams ? b.res[k] || {} : b.round[k] || {}; return { id: k, name: p.name, team: p.team || 0, dates: p.dates || 0, pin: p.pin || 0, ok: !!r.ok && shown, score: p.score, titles: p.titles, artists: p.artists, fast: p.fast, best: p.best, streak: p.streak, local: !!p.local, t: !!r.t, a: !!r.a, out: !!r.out, gain: (shown ? r.gain : 0) || 0, quick: !!r.fast, fire: !!r.fire }; }), hist: b.phase === 'end' ? b.hist : [], daily: b.daily, grid: b.grid };
   };
   const unpack = m => {
     const int = (v, max) => { if (!Number.isInteger(v) || v < 0 || v >= max) throw 0; return v; };
-    if (!['ready', 'play', 'buzz', 'reveal', 'end'].includes(m.phase)) throw 0;
-    return { uid: text(m.uid, 40), mode: m.mode === 'gm' ? 'gm' : 'write', voice: !!m.voice, play: !!m.play, ans: int(m.ans || 0, 61), name: text(m.name, 80), n: int(m.n, 200), total: int(m.total, 201), phase: m.phase, over: !!m.over, peek: !!m.peek, solo: false, secs: int(m.secs, 61), clue: !!m.clue, seq: int(m.seq, 1e6), id: m.mute ? 0 : int(m.id, 1e12), song: int(m.id, 1e12), left: Math.min(60000, Math.max(0, +m.left || 0)), answer: m.answer ? [text(m.answer[0], 200), text(m.answer[1], 200)] : null, buzz: m.buzz ? text(m.buzz, 40) : null,
-      players: m.players.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), score: Math.trunc(+p.score) || 0, titles: int(p.titles, 999), artists: int(p.artists, 999), fast: int(p.fast, 999), best: int(p.best, 999), streak: int(p.streak, 999), local: !!p.local, t: !!p.t, a: !!p.a, out: !!p.out, gain: int(p.gain, 99), quick: !!p.quick, fire: !!p.fire })),
-      hist: m.hist.slice(0, 200).map(h => ({ id: int(h.id, 1e12), t: h.t.slice(0, 40).map(x => text(x, 20)), a: h.a.slice(0, 40).map(x => text(x, 20)) })) };
+    if (!['round', 'ready', 'play', 'buzz', 'reveal', 'end'].includes(m.phase)) throw 0;
+    (m.own || []).slice(0, 250).forEach(o => { if (/^[0-9a-f]{32}$|^$/.test(o[3]) && o.slice(4, 6).every(c => /^([0-9a-f]{6})?$/.test(c))) adopt([text(o[0], 200), text(o[1], 200), int(o[2], 1e12), String(o[3]), String(o[4]), String(o[5]), int(o[6], 2100)]); });
+    const ids = m.players.slice(0, 40).map(p => text(p.id, 40)), rd = m.rnd || {}, units = o => Object.entries(o || {}).slice(0, 40).filter(([k]) => /^(e\d|l\d{1,2}|[0-9a-f]{16})$/.test(k));
+    return { kind: ['flash', 'frise'].includes(m.kind) ? m.kind : 'classic', x2: !!m.x2, base: m.base === 'gm' ? 'gm' : 'write', teams: int(m.teams || 0, 5), rnd: { i: int(rd.i || 0, 9), of: int(rd.of || 1, 9), name: text(rd.name, 30), n: int(rd.n || 1, 201), at: int(rd.at || 0, 201) }, year: int(m.year || 0, 2100),
+      lines: m.lines ? Object.fromEntries(units(m.lines).map(([k, l]) => [k, l.slice(0, 202).map(x => [int(x[0], 1e12), int(x[1], 2100)])])) : null, pins: m.pins ? Object.fromEntries(units(m.pins).map(([k, p]) => [k, { s: Number.isInteger(p.s) ? p.s : -1, ok: !!p.ok, good: !!p.good }])) : null,
+      squads: (m.squads || []).slice(0, 4).map(q => ({ id: text(q.id, 3), team: int(q.team, 4), name: text(q.name, 20), score: Math.trunc(+q.score) || 0, best: int(q.best, 999), streak: int(q.streak, 999), t: !!q.t, a: !!q.a, ok: !!q.ok, out: !!q.out, gain: int(q.gain, 99), quick: !!q.quick, fire: !!q.fire, crew: q.crew.slice(0, 40).map(x => text(x, 40)).filter(x => ids.includes(x)) })),
+      uid: text(m.uid, 40), mode: m.mode === 'gm' ? 'gm' : 'write', voice: !!m.voice, play: !!m.play, ans: int(m.ans || 0, 61), name: text(m.name, 80), n: int(m.n, 200), total: int(m.total, 201), phase: m.phase, over: !!m.over, peek: !!m.peek, solo: false, secs: int(m.secs, 61), clue: !!m.clue, seq: int(m.seq, 1e6), id: (ctx.tv() ? m.snd === 'tv' : m.snd === 'all') ? int(m.song, 1e12) : 0, song: int(m.song, 1e12), left: Math.min(60000, Math.max(0, +m.left || 0)), answer: m.answer ? [text(m.answer[0], 200), text(m.answer[1], 200)] : null, buzz: m.buzz ? text(m.buzz, 40) : null,
+      players: m.players.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), team: int(p.team || 0, 4), dates: int(p.dates || 0, 999), pin: int(p.pin || 0, 1e6), ok: !!p.ok, score: Math.trunc(+p.score) || 0, titles: int(p.titles, 999), artists: int(p.artists, 999), fast: int(p.fast, 999), best: int(p.best, 999), streak: int(p.streak, 999), local: !!p.local, t: !!p.t, a: !!p.a, out: !!p.out, gain: int(p.gain, 99), quick: !!p.quick, fire: !!p.fire })),
+      hist: m.hist.slice(0, 200).map(h => ({ k: h.k === 'frise' ? 'frise' : '', id: int(h.id, 1e12), t: h.t.slice(0, 40).map(x => text(x, 20)), a: h.a.slice(0, 40).map(x => text(x, 20)) })) };
   };
   const state = () => (guest() ? live()?.bt : pub());
   const receive = b => { due = b.left ? now() + b.left : 0; seq = b.seq; forget(b.phase); if (b.phase === 'buzz' && b.id) ring(b.buzz); /* chacun chez soi : le buzz s'entend partout, sinon seulement chez le maître du jeu */ sync(b); };
-  const outbox = () => { const b = live()?.bt; return b ? { k: b.uid + ':' + b.n, q: tries, b: buzz, j: TAB } : null; };
+  const outbox = () => { const b = live()?.bt; return b && !ctx.tv() ? { k: b.uid + ':' + b.n, q: tries, b: buzz, j: TAB, f: pin } : null; };
 
   // ---- Écrans ----
   const attrs = k => `data-do="bttheme" data-k="${k}"`, on = k => set().themes.includes(k);
@@ -217,31 +272,41 @@ const BlindUI = ctx => {
   const days = n => (n > 1 ? `${n} jours de suite` : 'Premier jour');
   const daily = () => { const d = S().daily, done = d?.day === today(), run = d && (done || Blind.streak(d, today()) > 1) ? d.streak : 0;
     return `<div class="daily"><div><h2>Défi du jour</h2><p>${done ? `${d.score} sur 20 aujourd’hui. ${days(d.streak)}. Le prochain arrive demain.` : `10 chansons, les mêmes pour tout le monde. ${run ? `Joue pour passer à ${run + 1} jours de suite.` : 'Un seul essai par jour.'}`}</p></div>${done ? squares(d.grid) : '<div class="grid wait" aria-hidden="true">' + '<i></i>'.repeat(10) + '</div>'}<button class="${done ? '' : 'go'}" data-do="${done ? 'btday' : 'btdaily'}">${done ? copied || 'Partager mon score' : 'Relever le défi'}</button></div>`; };
-  const home = () => {
-    const all = z => `<button data-do="btall" data-z="${z}">${keys(z).every(on) ? 'Tout enlever' : 'Tout choisir'}</button>`;
-    return `${BR.wheel(attrs, on)}${BR.group('rap', 'Rap français', attrs, on, { big: true })}${BR.group('st', 'Par style', attrs, on)}${BR.group('fr', 'France, par décennie', attrs, on, { extra: all('fr') })}${BR.group('w', 'Monde, par décennie', attrs, on, { extra: all('w') })}<p class="mute" style="margin-bottom:20px">${TOTAL.toLocaleString('fr-FR')} très gros tubes, choisis selon leur présence dans des milliers de playlists publiques, les singles de diamant du SNEP et les titres les plus écoutés de Spotify. Extraits et pochettes : <a href="https://www.deezer.com" target="_blank" rel="noopener" style="color:inherit">Deezer</a>.</p>${ctx.foot()}<div class="stick pickbar" data-pickbar>${bar()}</div>`;
-  };
-  const mount = () => { if (S().tab !== 'blind' || window.claude) return false; BR.mount(attrs, on); return true; };
+  // Choix des thèmes : les mêmes rayons que le tournoi, mais on peut en mélanger plusieurs.
+  const all = z => `<button data-do="btall" data-z="${z}">${keys(z).every(on) ? 'Tout enlever' : 'Tout choisir'}</button>`;
+  const lists = () => S().custom.map(l => { const k = MINE(l.id), ok = !!LIBRARY[k]; return ctx.card(l.id, l.songs, l.name, ok ? `${LIBRARY[k].length} chansons` : `${l.songs.length} titres`, ok ? attrs(k) : `data-do="btlist" data-id="${esc(l.id)}"`, on(k)); }).join('');
   const seg = ctx.seg, ready = () => !solo() && set().mode !== 'write' && set().locals.length > 0;
+  const GAMES = [['classic', 'Blind test', 'Trouve le titre et l’artiste.'], ['flash', 'Intro éclair', 'Une seconde de musique, puis 3, 6 et 12. Plus tu trouves tôt, plus tu marques.'], ['frise', 'La frise', 'Range chaque chanson entre deux autres, de la plus vieille à la plus récente.'], ['soiree', 'Soirée en manches', 'Quatre manches, quatre règles, et une finale qui compte double.']];
+  const radios = (name, l, v) => `<div class="modes">${l.map(([k, t, d, off]) => `<label><input type="radio" name="${name}" value="${k}" ${v === k ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${t}</b>${off || d}</span></label>`).join('')}</div>`;
+  const pts = (k, t) => `<li><b>${k}</b>${t}</li>`;
   const setup = () => {
-    const s = set(), alone = solo(), gm = !alone && s.mode !== 'write', l = pool(s), max = l.length;
-    const songs = [...new Map(l.map(x => [Covers.md5(x), x])).values()].slice(0, 5), rec = alone && S().btRecs?.[recKey(s.themes, s.lvl)], sub = `${Math.min(s.n, max)} chansons à trouver${rec ? `, ton record : ${rec} %` : ''}`;
-    const body = `<fieldset><legend>Nombre de chansons</legend>${seg('btn', [10, 20, 30, 50].map(x => [x, x]), s.n)}</fieldset>
+    const s = set(), alone = solo(); if (s.game === 'frise' && !dated(s)) s.game = 'classic'; const gm = !alone && s.mode !== 'write' && s.game !== 'frise', l = pool(s), max = l.length, plan = rounds(s), total = count(plan), dates = dated(s);
+    const songs = [...new Map(l.map(x => [Covers.md5(x), x])).values()].slice(0, 5), rec = alone && S().btRecs?.[recKey(s.themes, s.lvl) + (s.game === 'classic' ? '' : '|' + s.game)], name = GAMES.find(g => g[0] === s.game)[1], sub = `${name}, ${total} chansons${rec ? `. Ton record : ${rec} %` : ''}`;
+    const why = spread(s) ? 'Il faut un téléphone pour chacun.' : 'Choisis des thèmes qui couvrent plusieurs années.';
+    const game = `<fieldset><legend>À quoi on joue ?</legend>${radios('btgame', GAMES.map(([k, t, d]) => [k, t, d, k === 'frise' && !dates ? why : k === 'soiree' && max < 8 ? 'Choisis un thème avec plus de chansons.' : '']), s.game)}</fieldset>`;
+    const night = s.game === 'soiree' ? `<ol class="plan">${plan.map((r, i) => `<li><i>${i + 1}</i><div><b>${r.name}</b><span class="mute">${r.k === 'flash' ? '1, 3, 6 puis 12 secondes' : r.k === 'frise' ? 'Range les chansons par année' : r.x > 1 ? 'Tous les points comptent double' : r.secs === 10 && s.secs !== 10 ? '10 secondes, pas une de plus' : 'Titre et artiste'}</span></div></li>`).join('')}</ol>` : '';
+    const classic = s.game === 'classic' || s.game === 'soiree', points = s.game === 'flash' ? pts('4', 'Titre trouvé en 1 seconde') + pts('3', 'En 3 secondes') + pts('2', 'En 6 secondes') + pts('1', 'En 12 secondes') + pts('+1', 'Artiste trouvé') : s.game === 'frise' ? pts('2', 'Chanson bien placée, à un an près') + pts('+1', 'En feu : trois bonnes places de suite') : pts('1', 'Titre trouvé') + pts('1', 'Artiste trouvé') + (gm ? '' : (alone ? '' : pts('+1', 'Premier à avoir les deux')) + pts('+1', 'En feu : les deux, trois fois de suite'));
+    const body = `${night}<fieldset><legend>${s.game === 'soiree' ? 'Chansons par manche' : 'Nombre de chansons'}</legend>${s.game === 'soiree' ? seg('btrn', [3, 5, 8, 10].map(x => [x, x]), s.rn) : seg('btn', [10, 20, 30, 50].map(x => [x, x]), s.n)}</fieldset>
+    ${alone || s.mode === 'voice' && s.locals.length && !people.size ? '' : `<fieldset><legend>Équipes</legend>${seg('btteams', [[0, 'Sans'], [2, '2'], [3, '3'], [4, '4']], s.teams)}${s.teams ? '<p class="mute">Le score est commun. Chacun choisit son équipe, et tu peux déplacer un joueur en le touchant.</p>' : ''}</fieldset>`}
     <fieldset><legend>Niveau</legend>${seg('btlvl', [['easy', 'Très connues'], ['mix', 'Tous'], ['hard', 'Experts']], s.lvl)}<p class="mute">${{ easy: 'Seulement les incontournables de chaque thème.', mix: 'Tous les tubes du thème.', hard: 'Sans les incontournables : pour les vrais connaisseurs.' }[s.lvl]}</p></fieldset>
-    <fieldset class="six"><legend>Durée des extraits</legend>${seg('btsecs', [5, 10, 15, 20, 25, 30].map(x => [x, x + ' s']), s.secs)}<p class="mute">${alone || s.mode === 'write' ? 'C’est aussi le temps pour écrire ta réponse.' : 'Ensuite la musique s’arrête, et vous pouvez encore répondre.'}</p></fieldset>
+    ${s.game === 'flash' ? '' : `<fieldset class="six"><legend>Durée des extraits</legend>${seg('btsecs', [5, 10, 15, 20, 25, 30].map(x => [x, x + ' s']), s.secs)}<p class="mute">${s.game === 'frise' ? 'Au moins 20 secondes, pour avoir le temps de placer la chanson.' : alone || s.mode === 'write' ? 'C’est aussi le temps pour écrire ta réponse.' : 'Ensuite la musique s’arrête, et vous pouvez encore répondre.'}</p></fieldset>`}
     ${gm ? `<fieldset><legend>Et toi ?</legend>${seg('btplay', [[1, 'Je joue aussi'], [0, 'J’arbitre']], +s.play)}<p class="mute">${s.play ? 'Tu joues et tu comptes les points. Pour vérifier une réponse, retourne la pochette : les autres sont prévenus.' : 'Tu vois la réponse dès le début et tu ne marques pas de points.'}</p></fieldset>` : ''}
-    ${!alone && s.mode === 'gm' ? `<fieldset><legend>Temps pour répondre après le buzz</legend>${seg('btans', [[5, '5 s'], [10, '10 s'], [0, 'Sans limite']], s.ans)}<p class="mute">${s.ans ? 'Fini le buzz pour gagner du temps. À zéro, tu donnes les points ou tu passes la main.' : 'Le joueur prend le temps qu’il veut.'}</p></fieldset>` : ''}
-    ${gm ? '' : `<fieldset><legend>Indice pochette</legend>${seg('btclue', [[1, 'Oui'], [0, 'Non']], +s.clue)}<p class="mute">À la moitié du temps, l’affiche s’ouvre carreau par carreau sur la pochette, floue puis plus nette.</p></fieldset>`}
-    ${alone ? '' : `<fieldset><legend>${s.mode === 'gm' ? 'La musique et le buzz sortent' : 'La musique sort'} de</legend>${seg('btsound', [['all', 'Tous les téléphones'], ['host', 'Mon téléphone']], s.sound)}<p class="mute">${s.sound === 'all' ? 'Pour jouer chacun chez soi.' : 'Pour jouer dans la même pièce, avec une enceinte si tu en as une.'}</p></fieldset>`}
-    <ul class="points">${gm ? '<li><b>1</b>Titre trouvé</li><li><b>1</b>Artiste trouvé</li>' : `<li><b>1</b>Titre trouvé</li><li><b>1</b>Artiste trouvé</li>${alone ? '' : '<li><b>+1</b>Premier à avoir les deux</li>'}<li><b>+1</b>En feu : les deux, trois fois de suite</li>`}<li><b>×2</b>Sur la dernière chanson</li></ul>`;
-    if (alone) return `<div class="wrap lobby"><div class="top"><button data-do="home">Retour</button><h2>Ton blind test</h2></div>${ctx.ticket(songs, listName(s.themes), sub)}${body}<div class="stick"><button class="go" data-do="btbegin">Commencer</button></div></div>`;
+    ${gm && s.mode === 'gm' ? `<fieldset><legend>Temps pour répondre après le buzz</legend>${seg('btans', [[5, '5 s'], [10, '10 s'], [0, 'Sans limite']], s.ans)}<p class="mute">${s.ans ? 'Fini le buzz pour gagner du temps. À zéro, tu donnes les points ou tu passes la main.' : 'Le joueur prend le temps qu’il veut.'}</p></fieldset>` : ''}
+    ${gm || !classic ? '' : `<fieldset><legend>Indice pochette</legend>${seg('btclue', [[1, 'Oui'], [0, 'Non']], +s.clue)}<p class="mute">À la moitié du temps, l’affiche s’ouvre carreau par carreau sur la pochette, floue puis plus nette.</p></fieldset>`}
+    ${alone ? '' : `<fieldset><legend>${gm && s.mode === 'gm' ? 'La musique et le buzz sortent' : 'La musique sort'} de</legend>${seg('btsound', [['all', 'Tous les téléphones'], ['host', 'Mon téléphone'], ...(ctx.screens() || s.sound === 'tv' ? [['tv', 'La télé']] : [])], s.sound)}<p class="mute">${s.sound === 'all' ? 'Pour jouer chacun chez soi.' : s.sound === 'tv' ? 'La télé joue la musique, les téléphones restent muets.' : 'Pour jouer dans la même pièce, avec une enceinte si tu en as une.'}</p></fieldset>`}
+    <ul class="points">${points}${s.game === 'soiree' ? pts('×2', 'Pendant la finale') : pts('×2', 'Sur la dernière chanson')}</ul>`;
+    if (alone) return `<div class="wrap lobby"><div class="top"><button data-do="home">Retour</button><h2>Ton blind test</h2></div>${ctx.ticket(songs, listName(s.themes), sub, '', true)}${game}${body}<div class="stick"><button class="go" data-do="btbegin">Commencer</button></div></div>`;
     return ctx.salon({ songs, name: listName(s.themes), sub, body,
-      before: `<fieldset><legend>Comment répondre ?</legend><div class="modes">${[['write', 'Chacun écrit', 'On tape le titre et l’artiste sur son téléphone. Les points tombent tout seuls.'], ['voice', 'À voix haute', 'Tout le monde écoute et répond à l’oral. On affiche la réponse, puis tu touches qui a trouvé.'], ['gm', 'Avec buzzers', 'Le premier qui buzze a la parole. Tu donnes les points, puis la réponse s’affiche partout.']].map(([v, t, d]) => `<label><input type="radio" name="btmode" value="${v}" ${s.mode === v ? 'checked' : ''}><span><b>${t}</b>${d}</span></label>`).join('')}</div></fieldset>`,
+      before: `${game}${s.game === 'frise' ? '' : `<fieldset><legend>Comment répondre ?</legend>${radios('btmode', [['write', 'Chacun écrit', 'On tape le titre et l’artiste sur son téléphone. Les points tombent tout seuls.'], ['voice', 'À voix haute', 'Tout le monde écoute et répond à l’oral. On affiche la réponse, puis tu touches qui a trouvé.'], ['gm', 'Avec buzzers', 'Le premier qui buzze a la parole. Tu donnes les points, puis la réponse s’affiche partout.']], s.mode)}</fieldset>`}`,
       extra: gm ? `<form id="local"><label for="lp">Ajouter quelqu’un sans téléphone</label><div class="inline"><input type="text" id="lp" maxlength="20" placeholder="Prénom" autocomplete="off"><button>Ajouter</button></div></form>${s.locals.length ? `<div class="seg" style="margin-top:12px">${s.locals.map((n, i) => `<button data-do="btcut" data-i="${i}" aria-label="Retirer ${esc(n)}">${esc(n)} ×</button>`).join('')}</div>` : ''}` : '' });
   };
-  const waiting = l => `<p class="rule"><span class="x2">?</span><span>Un extrait démarre, tu dois trouver <b>le titre et l’artiste</b>.</span></p>`;
+  // Salon en équipes : qui est avec qui. L'hôte déplace un joueur en le touchant, un invité rejoint l'équipe qu'il veut.
+  const face = t => `<span class="av" style="--a:${Fx.TINT[t]}" aria-hidden="true">${Blind.TEAMS[t][4]}</span>`;
+  const sides = (list, n) => { const t = guest() ? Object.fromEntries(list.map(p => [p.id, p.team])) : Blind.share(list.map(p => p.id), n, S().teamOf); return Array.from({ length: n }, (_, i) => { const l = list.filter(p => t[p.id] === i), my = l.some(p => p.id === S().me.id); return `<li class="squad" style="--a:${Fx.TINT[i]}"><div>${face(i)}<b>${Blind.TEAMS[i]}</b>${my || ctx.tv() ? '' : `<button data-do="btteam" data-v="${i}">Rejoindre</button>`}</div><p>${l.map(p => (guest() ? `<span>${esc(p.name)}</span>` : `<button data-do="btmove" data-id="${esc(p.id)}" aria-label="Changer ${esc(p.name)} d’équipe">${esc(p.name)}</button>`)).join('') || '<span class="mute">Personne</span>'}</p></li>`; }).join(''); };
+  const waiting = l => `<p class="rule"><span class="x2">?</span><span><b>${GAMES.find(g => g[0] === (l?.rule || 'classic'))[1]}.</b> ${GAMES.find(g => g[0] === (l?.rule || 'classic'))[2]}</span></p>`;
 
-  const mine = b => b.players.find(p => p.id === S().me.id);
+  const mine = b => b.players.find(p => p.id === S().me.id), ours = b => (b.teams ? b.squads.find(q => q.crew.includes(S().me.id)) : mine(b)), units = b => (b.teams ? b.squads : b.players);
+  const isMe = (b, p) => (b.teams ? p.crew.includes(S().me.id) : p.id === S().me.id), called = (b, p) => (!b.teams && p.id === S().me.id ? 'Toi' : esc(p.name)), head = (b, p, i) => (b.teams ? face(p.team) : avatar(p.name, i));
   const secret = b => { const s = BYID.get(b.song || (guest() ? 0 : song(S().bt)[2])); return s || b.answer; };
   const master = b => b.mode === 'gm' && !guest(), sees = b => master(b) && !b.play; // sees : arbitre, voit la réponse dès le début
   const slot = (n, ok, v) => `<li class="${ok ? 'ok' : ''}"><span>${n}</span><b>${ok ? esc(v) : ''}</b></li>`;
@@ -253,26 +318,38 @@ const BlindUI = ctx => {
   const poster = (b, s) => `<div class="poster" data-poster>${b.clue ? `<div class="clue">${Covers.svg(s)}</div>` : ''}<div class="sleeve" data-sleeve></div><div class="tiles">${Covers.tiles(s)}</div></div>`;
   const deck = (b, s) => `<div class="disc"><i></i></div>${poster(b, s)}<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="19" pathLength="${RING}"/><rect x="2" y="2" width="96" height="96" rx="19" pathLength="${RING}" data-ring stroke-dasharray="${RING}"/></svg><strong class="num" data-count></strong>`;
   let beat = 0;
-  const dance = hot => { if (Fx.calm() || now() - beat < (hot ? 300 : 520)) return; beat = now(); Covers.sway(document.querySelector('.bstage .tiles')); };
+  const dance = (hot, hit) => { if (Fx.calm() || !hit && data && !snd.paused || now() - beat < (hit ? 240 : hot ? 300 : 520)) return; /* la vraie musique donne le rythme dès qu'elle est mesurée */ beat = now(); Covers.sway(document.querySelector('.bstage .tiles')); };
   const stage = (b, s) => {
-    const me = mine(b), open = b.phase === 'reveal' || sees(b), end = b.n === b.total - 1, y = yearOf(s);
+    const me = ours(b), tv = ctx.tv(), open = b.phase === 'reveal' || sees(b), end = b.n === b.total - 1, y = b.year || yearOf(s), marches = b.kind === 'flash' ? `<ol class="marches" data-steps>${Blind.FLASH.map(f => `<li><b>${f.len} s</b><span>${f.pts * (b.x2 ? 2 : 1)} pt${f.pts * (b.x2 ? 2 : 1) > 1 ? 's' : ''}</span></li>`).join('')}</ol>${b.solo && b.phase === 'play' ? '<button class="unveil" data-do="btmore">Écouter plus longtemps</button>' : ''}` : '';
     return open ? `<h3${s[0].length > 28 || /\S{12,}/.test(s[0]) ? ' class="long"' : ''}>${esc(s[0])}</h3><p>${esc(s[1])}</p>${y ? `<p class="when">${y}</p>` : ''}${b.phase === 'reveal' ? verdict(b, me) : `<p class="vote">${b.phase === 'ready' ? 'Prépare-toi' : 'Visible par toi seulement'}</p>`}`
-      : b.phase === 'ready' ? `<h3>${end ? 'Dernière chanson' : 'Prépare-toi'}</h3><p>${end ? 'Les points comptent double.' : b.mode === 'write' && me?.streak > 2 ? `En feu, série de ${me.streak}.` : b.mode === 'write' && me?.streak === 2 ? 'Encore une complète et tu es en feu.' : b.n ? 'La suivante arrive.' : 'Monte le son.'}</p>`
+      : b.phase === 'ready' ? `<h3>${end ? 'Dernière chanson' : 'Prépare-toi'}</h3><p>${b.x2 ? 'Les points comptent double.' : b.kind === 'flash' ? 'Une seconde de musique, pas plus.' : b.kind === 'frise' ? 'Plus vieille ou plus récente ?' : b.mode === 'write' && me?.streak > 2 ? `En feu, série de ${me.streak}.` : b.mode === 'write' && me?.streak === 2 ? 'Encore une complète et tu es en feu.' : b.n ? 'La suivante arrive.' : 'Monte le son.'}</p>`
+      : b.kind === 'frise' ? `<h3>De quelle année ?</h3><p>${tv || !me ? 'Chacun la range sur son téléphone.' : b.pins?.[me.id]?.ok ? 'C’est validé, on attend les autres.' : b.teams ? 'Décidez ensemble où la ranger.' : 'Touche l’endroit où la ranger.'}</p>`
       : b.over && b.phase === 'play' && (b.play || !b.voice) ? `<h3>${b.players.length && b.players.every(p => p.out) ? 'Personne n’a trouvé' : 'Temps écoulé'}</h3><p>${b.voice ? 'Une dernière idée ?' : mine(b)?.out ? (master(b) ? 'À toi de révéler.' : 'La réponse arrive.') : 'Tu peux encore buzzer.'}</p>${master(b) && !b.voice ? '<button class="unveil" data-do="btshow">Révéler la réponse</button>' : ''}`
-      : b.voice && b.play ? '<h3>Tu connais ?</h3><p>Dis-le à voix haute avant les autres.</p>'
-      : b.voice ? `<ul class="slots">${slot('Titre', b.players.some(p => p.t), s[0])}${slot('Artiste', b.players.some(p => p.a), s[1])}</ul>`
-      : b.mode === 'write' ? `<ul class="slots">${slot('Titre', me?.t, s[0])}${slot('Artiste', me?.a, s[1])}</ul>`
-      : `<h3>${b.phase === 'buzz' ? (b.buzz === S().me.id ? 'À toi !' : esc(b.players.find(p => p.id === b.buzz)?.name || '')) : 'Tu connais ?'}</h3><p>${b.phase === 'buzz' ? (b.buzz === S().me.id ? 'Donne ta réponse à voix haute.' : 'a la parole') : b.peek ? (master(b) ? 'Tu connais la réponse, laisse les autres buzzer.' : `${esc(chief(b))} a vu la réponse et ne buzze plus.`) : 'Buzze avant les autres.'}</p>`;
+      : tv && b.mode === 'write' ? `<h3>Vous connaissez ?</h3><p>Répondez sur vos téléphones.</p>${marches}`
+      : b.voice && (b.play || tv) ? `<h3>Tu connais ?</h3><p>Dis-le à voix haute avant les autres.</p>${marches}`
+      : b.voice ? `<ul class="slots">${slot('Titre', units(b).some(p => p.t), s[0])}${slot('Artiste', units(b).some(p => p.a), s[1])}</ul>${marches}`
+      : b.mode === 'write' ? `<ul class="slots">${slot('Titre', me?.t || mine(b)?.t, s[0])}${slot('Artiste', me?.a || mine(b)?.a, s[1])}</ul>${marches}`
+      : `<h3>${b.phase === 'buzz' ? (b.buzz === S().me.id ? 'À toi !' : esc(b.players.find(p => p.id === b.buzz)?.name || '')) : 'Tu connais ?'}</h3><p>${b.phase === 'buzz' ? (b.buzz === S().me.id ? 'Donne ta réponse à voix haute.' : 'a la parole') : b.peek ? (master(b) ? 'Tu connais la réponse, laisse les autres buzzer.' : `${esc(chief(b))} a vu la réponse et ne buzze plus.`) : tv ? 'Buzzez sur vos téléphones.' : 'Buzze avant les autres.'}</p>${marches}`;
   };
   const verdict = (b, me) => {
-    const full = b.players.filter(p => p.t && p.a), q = b.players.find(p => p.quick), k = b.n === b.total - 1 ? 'Dernière chanson' : '';
-    if (b.solo || (me && me.gain)) return `<p class="gain">${me.gain ? '+' + me.gain : 'Raté'}${me.fire ? '<span>En feu, série de ' + me.streak + '</span>' : me.quick ? '<span>Le plus rapide</span>' : ''}</p>`;
-    return `<p class="vote">${q ? `${esc(q.name)} a été le plus rapide.` : b.players.some(p => p.t || p.a) ? (full.length ? 'Bien joué.' : 'Trouvée à moitié.') : 'Personne n’a trouvé.'}</p>`;
+    const l = units(b), full = l.filter(p => p.t && p.a), q = l.find(p => p.quick), good = l.filter(p => p.ok).length;
+    if (b.solo || (me && me.gain)) return `<p class="gain">${me.gain ? '+' + me.gain : 'Raté'}${me.fire ? '<span>En feu, série de ' + me.streak + '</span>' : me.quick ? '<span>' + (b.teams ? 'Les plus rapides' : 'Le plus rapide') + '</span>' : b.kind === 'frise' && me.ok ? '<span>Bien rangée</span>' : ''}</p>`;
+    if (b.kind === 'frise') return `<p class="vote">${good ? `${good} sur ${l.length} l’${good > 1 ? 'ont' : 'a'} bien rangée.` : 'Personne ne l’a bien rangée.'}</p>`;
+    return `<p class="vote">${q ? `${esc(q.name)} ${b.teams ? 'ont été les' : 'a été le'} plus rapide${b.teams ? 's' : ''}.` : l.some(p => p.t || p.a) ? (full.length ? 'Bien joué.' : 'Trouvée à moitié.') : 'Personne n’a trouvé.'}</p>`;
+  };
+  // Ma frise : des cartes rangées par année, et entre elles les places où poser la chanson mystère.
+  const strand = b => {
+    const u = ours(b), l = u && b.lines?.[u.id]; if (!l) return ''; const got = b.pins?.[u.id] || { s: -1 }, own = pin && pin.n > (mine(b)?.pin || 0) ? pin : got, open = b.phase === 'reveal', play = b.phase === 'play' && !own.ok;
+    const carte = ([id, y], c = '') => { const s = BYID.get(id); return `<span class="carte${c}">${s ? Covers.mini(s) : ''}<b>${y}</b></span>`; };
+    if (open) { const lost = !got.good, k = lost ? Blind.insert(l, b.song, b.year) : l; return k.map(x => carte(x, x[0] === b.song ? (lost ? ' rate' : ' neuf') : '')).join(''); }
+    const gap = i => { const on = own.s === i, a = l[i - 1]?.[1], z = l[i]?.[1], t = !i ? 'Avant ' + z : i === l.length ? 'Après ' + a : a === z ? 'En ' + a : `Entre ${a} et ${z}`; return `<button class="trou" data-do="btput" data-s="${i}" aria-pressed="${on}" aria-label="${t}" ${play ? '' : 'disabled'}>${on ? `<span class="face tiles">${Covers.tiles(secret(b))}</span><b>${own.ok ? 'Validé' : '?'}</b>` : '<i></i>'}</button>`; };
+    return b.phase === 'ready' ? l.map(x => carte(x)).join('') : l.map((x, i) => gap(i) + carte(x)).join('') + gap(l.length);
   };
   // Le buzzer, vu de dessus : un gros bouton rond posé dans son socle.
   const BUZZER = t => `<span class="cap">${t}</span>`;
   const entry = b => {
-    const me = mine(b);
+    const me = mine(b); if (ctx.tv()) return '';
+    if (b.kind === 'frise') return me ? '<div class="frise" data-frise></div><button class="go wide" data-do="btlock" data-lock disabled>Valider</button>' : '<p class="aloud">Les joueurs rangent la chanson sur leur téléphone</p>';
     if (b.mode === 'write') return `<form id="bta" autocomplete="off"><label for="btq" class="sr">Titre ou artiste</label><div class="inline"><input type="text" id="btq" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="Titre ou artiste"><button class="go">OK</button></div><p class="fb" data-fb role="status"></p></form>`;
     if (!master(b) && b.voice) return '<p class="aloud">Dis ta réponse à voix haute</p>';
     const bz = `<button class="buzz" data-do="btbuzz" aria-label="Buzzer">${BUZZER('<span data-buzz></span>')}</button>`;
@@ -291,18 +368,29 @@ const BlindUI = ctx => {
     return `<p class="mute">${b.phase === 'ready' ? 'La musique va partir.' : 'Attends un buzz, ou touche un joueur pour lui donner la parole.'}</p><button class="wide" data-do="btshow">Donner la réponse</button>`;
   };
   const board = b => {
-    const list = b.players.map((p, i) => ({ ...p, i })), l = ['reveal', 'end'].includes(b.phase) ? Blind.ranking(list) : [...list].sort((x, y) => (y.score - y.gain) - (x.score - x.gain));
+    const tv = ctx.tv(), list = units(b).map((p, i) => ({ ...p, i })), l = ['reveal', 'end', 'round'].includes(b.phase) ? Blind.ranking(list) : [...list].sort((x, y) => (y.score - y.gain) - (x.score - x.gain));
+    const crew = (p, lead) => (b.teams ? `<span class="crew">${p.crew.map(id => b.players.find(q => q.id === id)).filter(Boolean).map(q => { const n = q.id === S().me.id ? 'Toi' : esc(q.name); return lead && (sees(b) || q.local) && b.phase === 'play' && !q.out ? `<button data-do="btgive" data-id="${esc(q.id)}">${n}</button>` : `<span>${n}</span>`; }).join('')}</span>` : '');
     // À voix haute, l'ordre ne bouge pas chez l'hôte : chaque joueur reste sous le même doigt.
-    if (b.voice && master(b)) return list.map(p => { const pick = (x, n) => `<button class="pick2" data-do="btvoice" data-id="${esc(p.id)}" data-k="${x}" aria-pressed="${p[x]}" aria-label="${n} pour ${esc(p.name)}" ${b.phase === 'ready' || b.play && b.phase !== 'reveal' ? 'disabled' : ''}>${n}</button>`; return `<li data-p="${esc(p.id)}"><div class="who">${avatar(p.name, p.i)}<span class="nm">${p.id === S().me.id ? 'Toi' : esc(p.name)}</span></div>${pick('t', 'Titre')}${pick('a', 'Artiste')}<span class="sc">${p.score}</span></li>`; }).join('');
-    return l.map(p => { const lead = sees(b) || master(b) && p.local && b.phase === 'play', edit = sees(b) || master(b) && b.phase === 'reveal', tag = lead ? 'button' : 'div', act = lead ? (b.phase === 'play' && !p.out ? ` data-do="btgive" data-id="${esc(p.id)}"` : ' disabled') : ''; return `<li data-p="${esc(p.id)}" class="${p.id === S().me.id ? 'me' : ''}${p.id === b.buzz ? ' on' : ''}${p.out ? ' out' : ''}"><${tag} class="who"${act}>${avatar(p.name, p.i)}<span class="nm">${p.id === S().me.id ? 'Toi' : esc(p.name)}</span>${b.mode === 'gm' && !p.t ? '' : `<span class="tk${p.t ? ' ok' : ''}">Titre</span>`}${b.mode === 'gm' && !p.a ? '' : `<span class="tk${p.a ? ' ok' : ''}">Artiste</span>`}</${tag}><span class="sc">${p.gain ? `<em>+${p.gain}</em>` : ''}${p.score}</span>${edit ? `<span class="pm"><button data-do="btpt" data-id="${esc(p.id)}" data-v="-1" aria-label="Retirer un point à ${esc(p.name)}">−</button><button data-do="btpt" data-id="${esc(p.id)}" data-v="1" aria-label="Ajouter un point à ${esc(p.name)}">+</button></span>` : ''}</li>`; }).join('');
+    if (b.voice && master(b)) return list.map(p => { const pick = (x, n) => `<button class="pick2" data-do="btvoice" data-id="${esc(p.id)}" data-k="${x}" aria-pressed="${p[x]}" aria-label="${n} pour ${esc(p.name)}" ${b.phase === 'ready' || b.play && b.phase !== 'reveal' ? 'disabled' : ''}>${n}</button>`; return `<li data-p="${esc(p.id)}"><div class="who">${head(b, p, p.i)}<span class="nm">${called(b, p)}${crew(p)}</span></div>${pick('t', 'Titre')}${pick('a', 'Artiste')}<span class="sc">${p.score}</span></li>`; }).join('');
+    return l.map(p => {
+      const lead = !b.teams && (sees(b) || master(b) && p.local && b.phase === 'play'), edit = (sees(b) || master(b) && b.phase === 'reveal') && b.phase !== 'round', tag = lead ? 'button' : 'div', act = lead ? (b.phase === 'play' && !p.out ? ` data-do="btgive" data-id="${esc(p.id)}"` : ' disabled') : '', on = b.teams ? p.crew.includes(b.buzz) : p.id === b.buzz, gm = b.mode === 'gm', put = b.pins?.[p.id];
+      const tk = b.phase === 'round' ? '' : b.kind === 'frise' ? (p.ok || put?.ok && b.phase === 'play' ? `<span class="tk${p.ok ? ' ok' : ''}">${p.ok ? 'Bien rangée' : 'Validé'}</span>` : '') : `${gm && !p.t ? '' : `<span class="tk${p.t ? ' ok' : ''}">Titre</span>`}${gm && !p.a ? '' : `<span class="tk${p.a ? ' ok' : ''}">Artiste</span>`}`;
+      return `<li data-p="${esc(p.id)}" class="${isMe(b, p) ? 'me' : ''}${on ? ' on' : ''}${p.out ? ' out' : ''}"><${tag} class="who"${act}>${head(b, p, p.i)}<span class="nm">${called(b, p)}${crew(p, master(b))}</span>${tk}</${tag}><span class="sc">${p.gain ? `<em>+${p.gain}</em>` : ''}${p.score}</span>${edit && !tv ? `<span class="pm"><button data-do="btpt" data-id="${esc(p.id)}" data-v="-1" aria-label="Retirer un point à ${esc(p.name)}">−</button><button data-do="btpt" data-id="${esc(p.id)}" data-v="1" aria-label="Ajouter un point à ${esc(p.name)}">+</button></span>` : ''}</li>`;
+    }).join('');
   };
   const side = b => (b.play && master(b) && !b.voice && ['ready', 'play'].includes(b.phase) && !b.over ? `<button data-do="btshow" ${b.phase === 'play' ? '' : 'disabled'}>Révéler</button>` : guest() || (b.mode === 'gm') ? '<span class="gap"></span>' : b.phase === 'reveal' ? `<button class="next" data-do="btnext" style="--ms:${pause}ms"><span>${b.n === b.total - 1 ? 'Résultat' : 'Suivante'}</span></button>` : b.phase === 'play' ? '<button data-do="btshow">Passer</button>' : '<button disabled>Passer</button>');
   const view = () => {
     const b = state(); if (!b) return '';
     if (b.phase === 'end') return end(b);
-    return `<div id="bt" class="${master(b) ? 'tv ' : ''}${b.mode === 'gm' && !b.voice && !sees(b) ? 'live' : ''}"><div class="bar"><button data-do="${guest() ? 'quit' : 'btquit'}">${ctx.armed() === 'btquit' ? 'Sûr ?' : 'Quitter'}</button><div><b>Chanson <span data-n></span> sur ${b.total}</b><span class="mute">${esc(b.name)}</span></div><div class="act" data-side></div></div><div class="trail" data-trail aria-hidden="true"></div>${sees(b) ? '<div class="prog"><i data-time></i></div>' : ''}
+    if (b.phase === 'round') return opening(b);
+    return `<div id="bt" class="${master(b) ? 'tv ' : ctx.tv() ? 'tv ecran ' : ''}${b.solo ? 'seul ' : ''}k-${b.kind} ${b.mode === 'gm' && !b.voice && !sees(b) ? 'live' : ''}"><div class="bar"><button data-do="${guest() ? 'quit' : 'btquit'}">${ctx.armed() === 'btquit' ? 'Sûr ?' : 'Quitter'}</button><div><b>Chanson <span data-n></span> sur ${b.rnd.n}</b><span class="mute">${b.rnd.of > 1 ? `Manche ${b.rnd.i + 1}, ${esc(b.rnd.name)}` : esc(b.name)}</span></div><div class="act" data-side></div></div><div class="trail" data-trail aria-hidden="true"></div>${sees(b) ? '<div class="prog"><i data-time></i></div>' : ''}
     <div class="round"><div class="bstage" data-stage>${WAVE}<div class="deck" data-deck></div><div class="info" data-info></div></div><div class="entry${b.play && master(b) && !b.voice ? ' even' : ''}">${entry(b)}</div>${b.mode === 'gm' && !b.voice && !sees(b) ? '<div class="floor" data-floor hidden></div>' : ''}</div><button class="go wide" data-do="btsound" data-blocked hidden>Lancer le son</button><ul class="board" data-board></ul>${b.solo ? '<div class="crate" data-crate></div>' : Fx.dock()}</div>`;
   };
+  // Début de manche : son nom en grand, sa règle, et le classement à ce moment de la soirée.
+  const RULES = { classic: b => (b.x2 ? 'La dernière ligne droite. Tous les points comptent double.' : b.secs === 10 ? 'Dix secondes de musique, pas une de plus.' : 'Trouve le titre et l’artiste.'), flash: () => 'Une seconde de musique, puis trois, six et douze. Le titre vaut 4 points, puis 3, 2 et 1.', frise: () => 'Range chaque chanson à sa place dans le temps. Deux points si elle est bien rangée, à un an près.' };
+  const opening = b => `<div id="bt" class="manche${ctx.tv() || master(b) ? ' tv' : ''}${ctx.tv() ? ' ecran' : ''}"><div class="bar"><button data-do="${guest() ? 'quit' : 'btquit'}">${ctx.armed() === 'btquit' ? 'Sûr ?' : 'Quitter'}</button><div><b>Manche ${b.rnd.i + 1} sur ${b.rnd.of}</b><span class="mute">${esc(b.name)}</span></div><span class="gap"></span></div>
+    <div class="affiche"><div class="pas" aria-hidden="true">${Array.from({ length: b.rnd.of }, (_, i) => `<i class="${i < b.rnd.i ? 'fait' : i === b.rnd.i ? 'la' : ''}"></i>`).join('')}</div><h1>${esc(b.rnd.name)}</h1><p>${RULES[b.kind](b)}</p><p class="mute">${b.rnd.n} chanson${b.rnd.n > 1 ? 's' : ''}</p></div>
+    ${b.n && !b.solo ? `<ul class="board">${board(b)}</ul>` : ''}<div class="lance">${guest() ? `<p class="aloud">${esc(chief(b))} lance la manche</p>` : '<button class="go wide" data-do="btround">Lancer la manche</button>'}</div></div>`;
   // Seul : le bac à disques, les pochettes déjà passées, la dernière devant. Les ratées restent pâles.
   const crate = () => { const h = S().bt.hist, l = h.map((x, i) => [BYID.get(x.id), S().bt.trail?.[i] ?? 2, i]).filter(x => x[0]).reverse(); return l.length ? `<h2>Ton bac à disques</h2><ul>${l.slice(0, 15).map(([x, g, i]) => `<li class="g${g}${i === h.length - 1 ? ' new' : ''}">${Covers.mini(x)}</li>`).join('')}</ul>` : ''; };
   // Fil de la partie, un segment par chanson. Chez un invité, il se remplit au fil des résultats reçus.
@@ -315,15 +403,15 @@ const BlindUI = ctx => {
   const put = (sel, html) => { const e = document.querySelector(sel); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
   // Le buzzer seul, pour répondre dans la même image que l'appui. Vert : c'est à moi. Rouge : quelqu'un d'autre parle.
   const paint = b => {
-    const bz = document.querySelector('.buzz'); if (!bz || !b) return; const me = mine(b), my = S().me.id;
+    const bz = document.querySelector('.buzz'); if (!b || !bz && !ctx.tv()) return; const me = mine(b), my = S().me.id;
     const who = b.phase === 'buzz' ? b.buzz : b.phase !== 'play' ? '' : first?.ok ? first.id : buzz ? my : first?.id || '', sure = b.phase === 'buzz' || first?.ok;
     const t = who === my ? 'Buzzé' : who ? 'Trop tard' : b.phase === 'play' ? (me?.out ? (master(b) && b.peek ? 'Vu' : 'Raté') : 'Buzz') : b.phase === 'reveal' ? 'Fini' : 'Prêt\u00a0?';
-    bz.disabled = b.phase !== 'play' || !!me?.out || !!who; bz.classList.toggle('mine', who === my); put('[data-buzz]', t);
+    if (bz) bz.disabled = b.phase !== 'play' || !!me?.out || !!who; bz?.classList.toggle('mine', who === my); put('[data-buzz]', t);
     // L'écran de parole. Rouge dès qu'un autre buzze ; vert dès que l'hôte confirme, le petit buzzer étant déjà passé au vert.
     const f = document.querySelector('[data-floor]'); if (!f) return; const on = !!who && (sure || who !== my), said = b.phase === 'buzz';
     if (on) {
       const mineNow = who === my, word = mineNow ? 'À\u00a0toi\u00a0!' : b.players.find(p => p.id === who)?.name || '';
-      put('[data-floor]', `<div role="status"><p class="big" style="--n:${Math.max(6, word.length)}">${esc(word)}</p>${mineNow ? '' : '<p class="has">a la parole</p>'}</div>${said && b.ans ? '<strong class="ans" data-ans></strong>' : ''}${master(b) && said ? `<div class="check"><button class="flip" data-do="btpeek" aria-label="Retourner la pochette pour vérifier la réponse"><span class="face tiles">${Covers.tiles(secret(b))}</span><span class="face back" data-back></span></button><div data-told></div></div>` : `<p class="say">${mineNow ? 'Dis ta réponse à voix haute' : master(b) ? 'Écoute sa réponse' : 'Ton buzzer est bloqué'}</p>`}<p class="seen" data-seen role="status"></p>${mineNow && !master(b) ? `<span class="lit" aria-hidden="true">${BUZZER('')}</span>` : ''}${master(b) && said ? '<div class="judge"><button data-do="btjudge" data-k="t">Le titre</button><button data-do="btjudge" data-k="a">L’artiste</button><button class="best" data-do="btjudge" data-k="ta">Les deux</button><button data-do="btjudge" data-k="no">Raté</button></div>' : ''}`);
+      put('[data-floor]', `<div role="status"><p class="big" style="--n:${Math.max(6, word.length)}">${esc(word)}</p>${mineNow ? '' : `<p class="has">a la parole${b.teams ? ' pour ' + Blind.TEAMS[b.players.find(p => p.id === who)?.team || 0].replace('L', 'l') : ''}</p>`}</div>${said && b.ans ? '<strong class="ans" data-ans></strong>' : ''}${master(b) && said ? `<div class="check"><button class="flip" data-do="btpeek" aria-label="Retourner la pochette pour vérifier la réponse"><span class="face tiles">${Covers.tiles(secret(b))}</span><span class="face back" data-back></span></button><div data-told></div></div>` : `<p class="say">${mineNow ? 'Dis ta réponse à voix haute' : master(b) || ctx.tv() ? 'Écoute sa réponse' : 'Ton buzzer est bloqué'}</p>`}<p class="seen" data-seen role="status"></p>${mineNow && !master(b) ? `<span class="lit" aria-hidden="true">${BUZZER('')}</span>` : ''}${master(b) && said ? '<div class="judge"><button data-do="btjudge" data-k="t">Le titre</button><button data-do="btjudge" data-k="a">L’artiste</button><button class="best" data-do="btjudge" data-k="ta">Les deux</button><button data-do="btjudge" data-k="no">Raté</button></div>' : ''}`);
       const x = secret(b), flip = f.querySelector('.flip'), peeked = master(b) && b.peek;
       put('[data-back]', peeked ? Covers.real(x) : ''); put('[data-told]', peeked ? `<b>${esc(x[0])}</b><span>${esc(x[1])}</span>` : `<b>Touche la pochette</b><span>${mineNow ? 'une fois ta réponse donnée. ' : 'pour vérifier. '}Les autres le verront.</span>`);
       if (flip) { flip.classList.toggle('turned', peeked); flip.disabled = peeked; }
@@ -337,16 +425,18 @@ const BlindUI = ctx => {
     c.toggle('quiet', !on && b.phase !== 'reveal' && !(master(b) && b.players.some(p => p.local)));
   };
   const patch = () => {
-    const b = state(); if (!b || !document.querySelector('#bt') || b.phase === 'end') return;
-    put('[data-n]', String(b.n + 1)); put('[data-side]', side(b)); put('[data-trail]', thread(b)); if (b.solo) put('[data-crate]', crate()); scene(b); Fx.reorder('.board li', () => put('[data-board]', board(b))); put('[data-master]', panel(b)); document.querySelector('.entry').dataset.ph = b.phase;
+    const b = state(); if (!b || !document.querySelector('#bt') || b.phase === 'end' || b.phase === 'round' || document.querySelector('#bt.manche')) return;
+    put('[data-n]', String(b.rnd.at + 1)); put('[data-side]', side(b)); put('[data-trail]', thread(b)); if (b.solo) put('[data-crate]', crate()); scene(b); Fx.reorder('.board li', () => put('[data-board]', board(b))); put('[data-master]', panel(b)); document.querySelector('.entry').dataset.ph = b.phase;
     const me = mine(b); paint(b);
-    const fb = !(b.mode === 'write') ? '' : b.phase === 'play' ? (me?.t && me?.a ? 'Les deux, bravo ! On attend la suite.' : near) : ''; put('[data-fb]', fb);
+    if (b.kind === 'frise') { const f = document.querySelector('[data-frise]'); if (f) { put('[data-frise]', strand(b)); f.dataset.ph = b.phase; const k = b.n + b.phase + (f.querySelector('[aria-pressed=true]')?.dataset.s ?? ''), e = f.querySelector('[aria-pressed=true],.neuf,.rate'); if (f.dataset.at !== k) { f.dataset.at = k; const c = e || f.lastElementChild; if (c) f.scrollTo({ left: c.offsetLeft - f.clientWidth / 2 + c.offsetWidth / 2, behavior: Fx.calm() || !e ? 'auto' : 'smooth' }); } }
+      const v = document.querySelector('[data-lock]'), u = ours(b), got = b.pins?.[u?.id] || {}, mv = pin && pin.n > (me?.pin || 0) ? pin : got; if (v) { v.hidden = b.phase !== 'play'; v.disabled = mv.ok || !(mv.s >= 0); const t = mv.ok ? 'Validé' : mv.s >= 0 ? 'Valider' : 'Choisis une place'; if (v.textContent !== t) v.textContent = t; } }
+    const fb = !(b.mode === 'write') ? '' : b.phase === 'play' ? ((ours(b) || {}).t && ours(b).a || me?.t && me?.a ? 'Les deux, bravo ! On attend la suite.' : near) : ''; put('[data-fb]', fb);
     const q = document.getElementById('btq'); if (q) { const p = b.phase === 'play' ? (me?.t && !me?.a ? 'Et l’artiste ?' : me?.a && !me?.t ? 'Et le titre ?' : 'Titre ou artiste') : 'Prochaine chanson…'; if (q.placeholder !== p) q.placeholder = p; if (b.phase === 'reveal' && q.value) q.value = ''; }
     // Sur ordinateur, on peut taper dès que la musique part. Pas au téléphone : le clavier cacherait l'affiche.
     if (q && b.phase === 'play' && focused !== cur) { focused = cur; if (matchMedia('(pointer:fine)').matches && document.activeElement === document.body) q.focus({ preventScroll: true }); }
     const s = document.querySelector('[data-blocked]'); if (s) { s.hidden = !blocked; s.textContent = lost ? 'Extrait introuvable. Vérifie ton réseau et réessaie' : 'Lancer le son'; }
     tick();
-    const at = b.uid + ':' + b.n + b.phase + (b.play && me?.gain > 0 ? '+' : ''); if (b.phase === 'reveal' && moved !== at && moved && me?.gain > 0) Fx.send(document.querySelector('.gain'), document.querySelector('.board .me .sc') || document.querySelector('.board .sc'), '+' + me.gain); moved = at;
+    const won = ours(b)?.gain || 0, at = b.uid + ':' + b.n + b.phase + (b.play && won > 0 ? '+' : ''); if (b.phase === 'reveal' && moved !== at && moved && won > 0) Fx.send(document.querySelector('.gain'), document.querySelector('.board .me .sc') || document.querySelector('.board .sc'), '+' + won); moved = at;
   };
   let moved = '';
   const scene = b => {
@@ -361,16 +451,19 @@ const BlindUI = ctx => {
     }
     // Pendant un buzz : vert chez celui qui parle, rouge chez les autres. L'arbitre voit la couleur du joueur.
     const p = b.phase === 'buzz' ? b.players.findIndex(x => x.id === b.buzz) : -1, g = p < 0 ? Covers.ground(s) : sees(b) ? `--g:${Fx.TINT[p % Fx.TINT.length]};--t:#18191b` : b.buzz === S().me.id ? '--g:var(--yes);--t:#fff' : '--g:var(--no);--t:#fff'; if (box.dataset.g !== g) { box.dataset.g = g; document.documentElement.style.setProperty('--song', g.match(/--g:([^;]+)/)[1]); }
-    box.className = `bstage is-${b.phase}${open ? ' open' : ''}${b.over ? ' over' : ''}`; put('[data-sleeve]', open ? Covers.real(s) : ''); put('[data-info]', stage(b, s));
+    const root = document.querySelector('#bt'); if (b.phase === 'reveal' && !root.classList.contains('shown')) { const r = d.getBoundingClientRect(), o = root.getBoundingClientRect(); root.style.setProperty('--px', (r.left - o.left + r.width / 2).toFixed(0) + 'px'); root.style.setProperty('--py', (r.top - o.top + r.height / 2).toFixed(0) + 'px'); }
+    root.classList.toggle('shown', b.phase === 'reveal'); box.className = `bstage is-${b.phase}${open ? ' open' : ''}${b.over ? ' over' : ''}`; put('[data-sleeve]', open ? Covers.real(s) : ''); put('[data-info]', stage(b, s));
   };
   const tick = () => {
     if (!document.querySelector('#bt')) return; const el = document.querySelector('[data-time]'), ring = document.querySelector('[data-ring]'), b = guest() ? live()?.bt : S().bt; if (!b) return;
-    const left = b.phase === 'buzz' ? held : Math.max(0, due - now()), all = b.secs * 1000;
+    if (b.phase === 'round') return; let left = b.phase === 'buzz' ? held : Math.max(0, due - now()), all = b.secs * 1000;
+    // Intro éclair : le chrono est celui de l'étape en cours.
+    if (b.kind === 'flash' && ['play', 'buzz'].includes(b.phase) && !b.over) { const el = gone(b), f = Blind.flash(el); left = Math.max(0, f.end - el); all = f.end - f.at; document.querySelectorAll('[data-steps] li').forEach((e, i) => { e.className = i < f.i ? 'fait' : i === f.i ? 'la' : ''; }); const more = document.querySelector('[data-do=btmore]'); if (more) more.hidden = f.i > 2; }
     const part = b.phase === 'ready' ? 1 : b.phase === 'reveal' ? 0 : left / all, hot = b.phase === 'play' && !b.over && left < Math.min(5000, all / 3);
     if (el) { el.style.transform = `scaleX(${part.toFixed(4)})`; el.classList.toggle('hot', hot); }
     if (ring) ring.style.strokeDashoffset = (RING * (1 - part)).toFixed(1);
     document.querySelector('.bstage')?.classList.toggle('hot', hot);
-    const c = document.querySelector('[data-count]'); if (c) { const v = b.phase === 'reveal' ? '' : b.over ? '?' : String(Math.max(1, Math.ceil(left / 1000))); if (c.textContent !== v) { c.textContent = v; if (v && (b.phase === 'ready' || b.phase === 'play' && +v < 4)) Fx.sfx('tick'); } }
+    const c = document.querySelector('[data-count]'); if (c) { const v = b.phase === 'reveal' ? '' : b.over ? '?' : String(Math.max(1, Math.ceil(left / 1000))); if (c.textContent !== v) { c.textContent = v; c.style.setProperty('--q', b.phase === 'play' && !b.over && v ? Math.min(5, +v) : 5); if (v && (b.phase === 'ready' || b.phase === 'play' && +v < 4)) Fx.sfx('tick'); } }
     document.querySelectorAll('[data-ans]').forEach(e => { const s = Math.ceil((due - now()) / 1000), v = s > 0 ? String(s) : 'Temps écoulé'; if (e.textContent !== v) { e.textContent = v; e.classList.toggle('over', s <= 0); Fx.sfx('tick'); } });
     if (b.phase !== 'play' || b.over) return; dance(hot);
     // Indice : à partir de la moitié du temps, treize carreaux sur seize s'en vont un par un et laissent voir la pochette floue.
@@ -379,20 +472,22 @@ const BlindUI = ctx => {
   };
 
   const end = b => {
-    const l = Blind.ranking(b.players.map((p, i) => ({ ...p, i }))), w = l.filter(p => p.rank === 1), me = mine(b), conf = !b.solo && w[0].score > 0 || b.record || b.pct >= 50 || b.daily && me.titles + me.artists >= 10 ? Fx.confetti() : '';
-    const max = (k, min = 1) => { const m = Math.max(...l.map(p => p[k])); return m >= min ? [m, l.filter(p => p[k] === m)] : null; }, names = x => x.map(p => (p === me || p.id === S().me.id ? 'Toi' : esc(p.name))).join(' et ');
+    const sum = (q, k) => (b.teams ? q.crew.reduce((n, id) => n + (b.players.find(p => p.id === id)?.[k] || 0), 0) : q[k] || 0), l = Blind.ranking(units(b).map((p, i) => ({ ...p, i, titles: sum(p, 'titles'), artists: sum(p, 'artists'), dates: sum(p, 'dates') }))), solos = Blind.ranking(b.players.map((p, i) => ({ ...p, i }))), w = l.filter(p => p.rank === 1), me = ours(b), conf = !b.solo && w[0].score > 0 || b.record || b.pct >= 50 || b.daily && me.titles + me.artists >= 10 ? Fx.confetti() : '';
+    const max = (k, min = 1) => { const m = Math.max(...solos.map(p => p[k])); return m >= min ? [m, solos.filter(p => p[k] === m)] : null; }, names = x => x.map(p => (p.id === S().me.id ? 'Toi' : esc(p.name))).join(' et ');
+    const some = (n, t, e = '') => (n ? [`${n} ${t}${n > 1 ? 's' : ''}${e}`] : []), tally = p => [...some(p.titles, 'titre'), ...some(p.artists, 'artiste'), ...(p.dates ? [`${p.dates} bien rangée${p.dates > 1 ? 's' : ''}`] : [])].join(', ') || 'Rien trouvé';
     const award = (t, r, d) => (r && r[1].length < 3 ? `<li><span class="faces">${r[1].map(p => avatar(p.name, p.i)).join('')}</span><div><b>${t} : ${names(r[1])}</b><br><span class="mute">${d(r[0])}</span></div></li>` : '');
-    const awards = l.length < 2 ? '' : award(b.voice ? 'Le plus en forme' : b.mode === 'gm' ? 'Le roi du buzzer' : 'Le plus rapide', max('fast'), n => (b.voice ? `${n} chanson${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}` : b.mode === 'gm' ? `${n} bonne${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}` : `${n} fois premier à tout trouver`)) + award('L’oreille des titres', max('titles', 2), n => `${n} titres trouvés`) + award('L’ami des artistes', max('artists', 2), n => `${n} artistes trouvés`) + award('La plus belle série', max('best', 2), n => `${n} ${b.mode === 'gm' ? 'bonnes réponses' : 'chansons complètes'} de suite`);
+    const awards = solos.length < 2 ? '' : award(b.voice ? 'Le plus en forme' : b.base === 'gm' ? 'Le roi du buzzer' : 'Le plus rapide', max('fast'), n => (b.voice ? `${n} chanson${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}` : b.base === 'gm' ? `${n} bonne${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}` : `${n} fois premier à tout trouver`)) + award('L’oreille des titres', max('titles', 2), n => `${n} titres trouvés`) + award('L’ami des artistes', max('artists', 2), n => `${n} artistes trouvés`) + award('La machine à remonter le temps', max('dates', 2), n => `${n} chansons bien rangées`) + award('La plus belle série', max('best', 2), n => `${n} ${b.base === 'gm' ? 'bonnes réponses' : 'chansons complètes'} de suite`);
     const none = b.hist.filter(h => !h.t.length && !h.a.length).length, pod = [l[1], l[0], l[2]];
-    const final = 'bt' + b.uid; if (sung !== final) { sung = final; Fx.sfx('win'); }
-    if (!window.claude) Fx.prepare(final, () => ({ bg: '#18191b', fg: '#fff', drawn: !!b.daily, dare: 'Tu fais mieux ?', /* défi : jamais les vraies pochettes, elles donneraient les réponses */ covers: b.daily ? TOPS.flatMap(t => t.songs.slice(0, 1)) : b.hist.map(h => BYID.get(h.id)).filter(Boolean).slice(0, 10), top: b.daily ? 'Défi du ' + frDay(b.daily) : b.name, url: ctx.site(), ...(b.solo ? { big: 170, title: b.daily ? `${me.titles + me.artists} sur 20` : `${b.pct} %`, sub: `${me.titles} titre${me.titles > 1 ? 's' : ''} et ${me.artists} artiste${me.artists > 1 ? 's' : ''} sur ${b.total} chansons`, grid: b.hist.length <= 20 ? b.hist.map(h => String(+!!h.t.length + +!!h.a.length)) : null } : { title: w.length > 1 ? 'Égalité\u00a0!' : `${w[0].name} gagne\u00a0!`, podium: l.slice(0, 3) }) }));
+    const final = 'bt' + b.uid; const show = l.length > 1 && !b.solo && w[0].score > 0; // podium à suspense
+    if (sung !== final) { sung = final; if (show && !Fx.calm()) [[500, 'tick'], [1300, 'tick'], [2900, 'win']].forEach(([t, s]) => setTimeout(() => { if (state()?.uid === b.uid) Fx.sfx(s); }, t)); else Fx.sfx('win'); }
+    if (!window.claude) Fx.prepare(final, () => ({ bg: '#18191b', fg: '#fff', drawn: !!b.daily, dare: 'Tu fais mieux ?', /* défi : jamais les vraies pochettes, elles donneraient les réponses */ covers: b.daily ? TOPS.flatMap(t => t.songs.slice(0, 1)) : b.hist.map(h => BYID.get(h.id)).filter(Boolean).slice(0, 10), top: b.daily ? 'Défi du ' + frDay(b.daily) : b.name, url: ctx.site(), ...(b.solo ? { big: 170, title: b.daily ? `${me.titles + me.artists} sur 20` : `${b.pct} %`, sub: `${tally(me)}, sur ${b.total} chansons`, grid: b.hist.length <= 20 ? b.hist.map(h => String(+!!h.t.length + +!!h.a.length)) : null } : { title: w.length > 1 ? 'Égalité\u00a0!' : `${w[0].name} gagne${b.teams ? 'nt' : ''}\u00a0!`, podium: l.slice(0, 3).map(p => (b.teams ? { ...p, name: p.name.slice(4), i: p.team } : p)) }) }));
     const pic = window.claude ? `<button data-do="btcopy">${copied || 'Copier le résultat'}</button>` : '<button data-do="image">Partager en image</button>';
-    const head = b.daily ? `<p><b>Défi du ${frDay(b.daily)}</b></p><div class="pct"><span data-up="${me.titles + me.artists}">${me.titles + me.artists}</span><small> sur 20</small></div>${squares(b.grid)}<h1>${me.titles + me.artists >= 16 ? 'Oreille en or' : me.titles + me.artists >= 10 ? 'Bien joué' : 'À demain'}</h1><p>${days(S().daily?.streak || 1)}. Envoie ton score, tes amis ont les mêmes chansons.</p>` : b.solo ? `<p><b>${esc(b.name)}</b></p><div class="pct"><span data-up="${b.pct}">${b.pct}</span> %</div><h1>${b.record ? 'Nouveau record' : b.pct >= 80 ? 'Oreille en or' : b.pct >= 50 ? 'Bien joué' : 'À retenter'}</h1><p>${me.titles} titre${me.titles > 1 ? 's' : ''} et ${me.artists} artiste${me.artists > 1 ? 's' : ''} sur ${b.total} chansons, ${me.score} points${!b.record && b.best ? `. Ton record ici : ${b.best} %` : ''}</p>${b.hist.length <= 30 ? squares(b.hist.map(h => String(+!!h.t.length + +!!h.a.length))) : ''}`
-      : `<p><b>${esc(b.name)}</b></p><h1>${w[0].score <= 0 ? 'Personne ne gagne' : w.length > 1 ? 'Égalité !' : w[0].id === S().me.id ? 'Tu gagnes !' : `${esc(w[0].name)} gagne !`}</h1><p>${w[0].score <= 0 ? 'Aucun point marqué, une revanche s’impose.' : `${w.length > 1 ? names(w) + ' terminent à ' : 'Avec '}${w[0].score} point${w[0].score > 1 ? 's' : ''}`}</p><div class="podium">${pod.map((p, k) => (p ? `<div class="p${p.rank}" style="--o:${[1, 2, 0][k]}">${avatar(p.name, p.i)}<b>${p.id === S().me.id ? 'Toi' : esc(p.name)}</b><span>${p.rank}</span></div>` : '')).join('')}</div>`;
-    return `<header class="champ bend">${conf}${head}<div class="btns">${b.daily ? `<button class="go" data-do="btday">${copied || 'Partager mon score'}</button>` : guest() ? '' : b.lucky ? '<button class="go" data-do="surprise">Autre surprise</button>' : '<button class="go" data-do="btagain">Rejouer</button>'}${pic}</div>${b.solo ? '' : Fx.dock()}</header>
-    <div class="wrap">${b.solo ? '' : `<section><h2>Classement</h2><ol class="rank">${l.map(p => `<li><i>${p.rank}</i>${avatar(p.name, p.i)}<div><b>${p.id === S().me.id ? 'Toi' : esc(p.name)}</b><span class="mute">${p.titles} titre${p.titles > 1 ? 's' : ''}, ${p.artists} artiste${p.artists > 1 ? 's' : ''}</span></div><strong>${p.score}</strong></li>`).join('')}</ol></section>`}
+    const top = b.daily ? `<p><b>Défi du ${frDay(b.daily)}</b></p><div class="pct"><span data-up="${me.titles + me.artists}">${me.titles + me.artists}</span><small> sur 20</small></div>${squares(b.grid)}<h1>${me.titles + me.artists >= 16 ? 'Oreille en or' : me.titles + me.artists >= 10 ? 'Bien joué' : 'À demain'}</h1><p>${days(S().daily?.streak || 1)}. Envoie ton score, tes amis ont les mêmes chansons.</p>` : b.solo ? `<p><b>${esc(b.name)}</b></p><div class="pct"><span data-up="${b.pct}">${b.pct}</span> %</div><h1>${b.record ? 'Nouveau record' : b.pct >= 80 ? 'Oreille en or' : b.pct >= 50 ? 'Bien joué' : 'À retenter'}</h1><p>${tally(me)}, sur ${b.total} chansons. ${me.score} points${!b.record && b.best ? `. Ton record ici : ${b.best} %` : ''}</p>${b.hist.length <= 30 ? squares(b.hist.map(h => String(+!!h.t.length + +!!h.a.length))) : ''}`
+      : `<p><b>${esc(b.name)}</b></p><h1>${w[0].score <= 0 ? 'Personne ne gagne' : w.length > 1 ? 'Égalité !' : isMe(b, w[0]) ? (b.teams ? 'Vous gagnez !' : 'Tu gagnes !') : `${esc(w[0].name)} gagne${b.teams ? 'nt' : ''} !`}</h1><p>${w[0].score <= 0 ? 'Aucun point marqué, une revanche s’impose.' : `${w.length > 1 ? w.map(p => called(b, p)).join(' et ') + ' terminent à ' : 'Avec '}${w[0].score} point${w[0].score > 1 ? 's' : ''}`}</p><div class="podium">${pod.map((p, k) => (p ? `<div class="p${p.rank}" style="--o:${[1, 2, 0][k]}">${head(b, p, p.i)}<b>${called(b, p)}</b><span>${p.rank}</span></div>` : '')).join('')}</div>`;
+    return `<header class="champ bend${show ? ' show' : ''}">${conf}${show ? '<p class="drum" aria-hidden="true">Et la victoire revient à</p>' : ''}${top}<div class="btns">${b.daily ? `<button class="go" data-do="btday">${copied || 'Partager mon score'}</button>` : guest() ? '' : `${b.lucky ? '<button class="go" data-do="surprise">Autre surprise</button>' : '<button class="go" data-do="btagain">Rejouer</button>'}<button data-do="btother">Autre thème</button>${b.lucky ? '' : '<button data-do="btrules">Changer les règles</button>'}`}${ctx.tv() ? '' : pic}</div>${b.solo ? '' : Fx.dock()}</header>
+    <div class="wrap">${b.solo ? '' : `<section><h2>Classement</h2><ol class="rank">${l.map(p => `<li><i>${p.rank}</i>${head(b, p, p.i)}<div><b>${called(b, p)}</b><span class="mute">${b.teams ? p.crew.map(id => esc(b.players.find(q => q.id === id)?.name || '')).join(', ') + '. ' : ''}${tally(p)}</span></div><strong>${p.score}</strong></li>`).join('')}</ol></section>`}
     ${b.solo ? ages(b) : ''}${awards ? `<section><h2>Le palmarès</h2><ul class="rows">${awards}</ul></section>` : ''}
-    <section><h2>Les chansons</h2>${none ? `<p class="mute" style="margin-bottom:8px">${none} chanson${none > 1 ? 's' : ''} que ${b.solo ? 'tu n’as pas' : 'personne n’a'} trouvée${none > 1 ? 's' : ''}.</p>` : ''}<ul class="rows">${b.hist.map(h => { const s = BYID.get(h.id); if (!s) return ''; const both = h.t.filter(n => h.a.includes(n)), half = [...h.t, ...h.a].filter(n => !both.includes(n)); return `<li>${window.claude ? Covers.mini(s) : ctx.heardCover(s)}<div><b>${esc(s[0])}</b><br><span class="mute">${esc(s[1])}${yearOf(s) ? ', ' + yearOf(s) : ''}</span><br><span class="mute">${b.solo ? `<i class="dot g${both.length ? 2 : half.length ? 1 : 0}"></i>` + (both.length ? 'Trouvée' : half.length ? 'Trouvée à moitié' : 'Ratée') : both.length ? 'Trouvée par ' + both.map(esc).join(', ') : half.length ? 'À moitié par ' + [...new Set(half)].map(esc).join(', ') : 'Personne'}</span></div></li>`; }).join('')}</ul></section>
+    <section><h2>Les chansons</h2>${none ? `<p class="mute" style="margin-bottom:8px">${none} chanson${none > 1 ? 's' : ''} que ${b.solo ? 'tu n’as pas' : 'personne n’a'} trouvée${none > 1 ? 's' : ''}.</p>` : ''}<ul class="rows">${b.hist.map(h => { const s = BYID.get(h.id); if (!s) return ''; const both = h.t.filter(n => h.a.includes(n)), half = [...h.t, ...h.a].filter(n => !both.includes(n)); return `<li>${window.claude ? Covers.mini(s) : ctx.heardCover(s)}<div><b>${esc(s[0])}</b><br><span class="mute">${esc(s[1])}${yearOf(s) ? ', ' + yearOf(s) : ''}</span><br><span class="mute">${b.solo ? `<i class="dot g${both.length ? 2 : half.length ? 1 : 0}"></i>` + (both.length ? (h.k === 'frise' ? 'Bien rangée' : 'Trouvée') : half.length ? 'Trouvée à moitié' : 'Ratée') : both.length ? (h.k === 'frise' ? 'Bien rangée par ' : 'Trouvée par ') + both.map(esc).join(', ') : half.length ? 'À moitié par ' + [...new Set(half)].map(esc).join(', ') : 'Personne'}</span></div></li>`; }).join('')}</ul></section>
     <div class="btns">${guest() ? '<button data-do="quit">Quitter la partie</button>' : b.solo ? '<button data-do="btquit">Accueil</button>' : '<button data-do="change">Changer de jeu</button><button data-do="btquit">Fermer le salon</button>'}</div></div>`;
   };
   // Seul : ce que tu connais le mieux, décennie par décennie.
@@ -411,6 +506,8 @@ const BlindUI = ctx => {
     if (me) { if (c.t) me.t = true; if (c.a) me.a = true; }
     if (guest()) { patch(); hello(); } else { answers(S().me.id, tries, TAB); patch(); }
   };
+  // Ma place dans la frise s'affiche tout de suite ; l'hôte la confirme ensuite.
+  const place1 = (b, s, ok) => { pins = Math.max(pins, mine(b)?.pin || 0) + 1; pin = { s, ok, n: pins }; if (guest()) { patch(); hello(); } else { pinned(S().me.id, pin); patch(); } };
   const acts = {
     btdaily: () => { const d = today(); if (S().daily?.day === d) return; unlock(); /* depuis l'accueil, c'est le seul appui avant la musique */ if (S().room) ctx.closeRoom(); begin(d); },
     btday: async () => {
@@ -424,6 +521,15 @@ const BlindUI = ctx => {
     btsolo: () => { if (S().room) ctx.closeRoom(); go('btset'); },
     btroom: () => { ctx.openRoom('blind'); go('btset'); tell(); },
     btcut: b => { change({ locals: set().locals.filter((_, i) => i !== +b.dataset.i) }); render(); },
+    btround: () => { if (S().bt?.phase === 'round') { unlock(); phase('ready', READY); } },
+    btput: b => { const p = state(), s = +b.dataset.s; if (p?.kind !== 'frise' || p.phase !== 'play') return; place1(p, s, false); Fx.sfx('notch'); },
+    btlock: () => { const p = state(), u = ours(p), me = mine(p), s = pin && pin.n > (me?.pin || 0) ? pin.s : p.pins?.[u?.id]?.s; if (p?.phase === 'play' && s >= 0) { place1(p, s, true); Fx.sfx('good'); } },
+    // Seul, intro éclair : passer tout de suite à l'étape suivante.
+    btmore: () => { const b = S().bt; if (b?.kind !== 'flash' || b.phase !== 'play' || !due) return; const el = gone(b), f = Blind.flash(el), skip = f.end - el; if (f.i > 2) return; due -= skip; if (from) from -= skip; clearTimeout(cut); flashes({ ...b, id: song(b)[2] }); patch(); },
+    btteam: b => { const t = +b.dataset.v; if (guest()) { S().side = t; save(); return hello(); } (S().teamOf ||= {})[S().me.id] = t; save(); render(); tell(); },
+    btmove: b => { const n = set().teams, id = b.dataset.id, t = Blind.share(ctx.crowd().map(p => p.id), n, S().teamOf); S().teamOf = { ...t, [id]: (t[id] + 1) % n }; save(); render(); tell(); },
+    btother: () => { S().bt = null; if (S().room) S().room.open = true; go('themes'); tell(); }, btrules: () => { S().bt = null; if (S().room) S().room.open = true; go('btset'); tell(); },
+    btlist: async b => { const l = S().custom.find(x => x.id === b.dataset.id); if (!l || b.disabled) return; const e = b.querySelector('.cap span'); b.disabled = true; const n = await seek(l, (i, all) => { if (e) e.textContent = `Recherche des extraits, ${i} sur ${all}`; }); b.disabled = false; if (n < 4) { if (e) e.textContent = 'Pas assez d’extraits trouvés'; return; } change({ themes: [...set().themes.filter(k => k !== MINE(l.id)), MINE(l.id)] }); render(); },
     btbegin: () => begin(''), btnext: () => { if (S().bt?.phase === 'reveal' && now() - shownAt > 350) nextSong(); }, /* un double appui sur « Passer » ne saute pas la réponse */ btshow: () => { if (!early()) reveal(); },
     btbuzz: () => {
       const b = state(); if (b?.phase !== 'play' || b.mode !== 'gm' || buzz || first || mine(b)?.out) return;
@@ -432,25 +538,26 @@ const BlindUI = ctx => {
       const me = buzz, send = () => { const p = state(); if (buzz === me && p?.phase === 'play' && !first?.ok) Room.send({ t: 'bz', k: p.uid + ':' + p.n, s: me.s, ms: me.ms, at: me.at }); };
       send(); setTimeout(send, 70); setTimeout(send, 220); /* un message perdu ne coûte plus trois secondes */ if (b.id) ring(S().me.id); hold(); hello(); patch();
     },
-    btgive: b => floor(b.dataset.id), btjudge: b => { if (!early()) judge(b.dataset.k); }, btpeek: () => peek(), btvoice: b => { const li = b.closest('li'), up = b.getAttribute('aria-pressed') !== 'true', id = b.dataset.id; give(id, b.dataset.k); if (up) { const now = document.querySelector(`.board li[data-p="${CSS.escape(id)}"]`) || li; Fx.send(now.querySelector(`[data-k=${b.dataset.k}]`), now.querySelector('.sc'), '+' + (S().bt?.n === S().bt?.total - 1 ? 2 : 1)); } },
+    btgive: b => floor(b.dataset.id), btjudge: b => { if (!early()) judge(b.dataset.k); }, btpeek: () => peek(), btvoice: b => { const li = b.closest('li'), up = b.getAttribute('aria-pressed') !== 'true', id = b.dataset.id; give(id, b.dataset.k); if (up) { const now = document.querySelector(`.board li[data-p="${CSS.escape(id)}"]`) || li; Fx.send(now.querySelector(`[data-k=${b.dataset.k}]`), now.querySelector('.sc'), '+' + (S().bt?.x2 ? 2 : 1) * Blind.worth(b.dataset.k, S().bt?.kind, S().bt?.round[id]?.st)); } },
     btpt: b => { const p = S().bt.players[b.dataset.id]; if (p) { p.score += +b.dataset.v; save(); patch(); tell(); } },
     btsound: () => { if (lost) { cur = ''; sync(state()); return patch(); } blocked = false; start(); patch(); },
     btquit: () => { const b = S().bt; if (b && b.phase !== 'end' && (b.hist.length || people.size && S().room) && !ctx.arm('btquit')) return; if (b?.daily && b.phase !== 'end' && b.hist.length) noteDaily(b); if (S().room) ctx.closeRoom(); S().bt = null; go('home'); },
-    btagain: () => { S().bt = null; if (S().room) S().room.open = true; go('btset'); tell(); },
+    btagain: () => { if (!set().themes.length) return acts.btother(); S().bt = null; begin(''); },
     btcopy: async () => { const b = state(), l = Blind.ranking(b.players); try { await navigator.clipboard.writeText(b.solo ? `Blind test « ${b.name} » : ${b.pct} % de bonnes réponses` : `Blind test « ${b.name} »\n${l.map(p => `${p.rank}. ${p.name} : ${p.score}`).join('\n')}`); copied = 'Copié'; } catch { copied = 'Copie refusée'; } render(); }
   };
   // Le buzz part quand le doigt touche, pas quand il se relève. Le clic qui suit ne compte pas une seconde fois.
   document.addEventListener('pointerdown', e => { const z = e.target.closest?.('.buzz'); if (z && !z.disabled && e.button === 0) acts.btbuzz(); }, true);
-  const refresh = () => { const t = set().themes; document.querySelectorAll('.theme').forEach(e => e.setAttribute('aria-pressed', t.includes(e.dataset.k))); document.querySelectorAll('[data-do=btall]').forEach(e => { e.textContent = keys(e.dataset.z).every(k => t.includes(k)) ? 'Tout enlever' : 'Tout choisir'; }); BR.marks(on); ctx.fillBar('[data-pickbar]', bar()); };
-  const onchange = e => { const k = { btmode: 'mode', btn: 'n', btlvl: 'lvl', btsecs: 'secs', btclue: 'clue', btplay: 'play', btsound: 'sound', btans: 'ans' }[e.target.name]; if (!k) return false; const v = e.target.value; change({ [k]: k === 'clue' || k === 'play' ? v === '1' : ['n', 'secs', 'ans'].includes(k) ? +v : v, ...(k === 'mode' ? { sound: v === 'write' ? 'all' : 'host' } : {}) }); render(); document.querySelector(`[name=${e.target.name}][value="${v}"]`)?.focus({ preventScroll: true }); tell(); return true; };
+  const refresh = () => { const t = set().themes; document.querySelectorAll('.theme').forEach(e => e.setAttribute('aria-pressed', t.includes(e.dataset.k || MINE(e.dataset.id)))); document.querySelectorAll('[data-do=btall]').forEach(e => { e.textContent = keys(e.dataset.z).every(k => t.includes(k)) ? 'Tout enlever' : 'Tout choisir'; }); BR.marks(on); ctx.fillBar('[data-pickbar]', bar()); };
+  const onchange = e => { const k = { btgame: 'game', btteams: 'teams', btrn: 'rn', btmode: 'mode', btn: 'n', btlvl: 'lvl', btsecs: 'secs', btclue: 'clue', btplay: 'play', btsound: 'sound', btans: 'ans' }[e.target.name]; if (!k) return false; const v = e.target.value; change({ [k]: k === 'clue' || k === 'play' ? v === '1' : ['n', 'secs', 'ans', 'teams', 'rn'].includes(k) ? +v : v, ...(k === 'mode' && set().sound !== 'tv' ? { sound: v === 'write' ? 'all' : 'host' } : {}) }); render(); document.querySelector(`[name=${e.target.name}][value="${v}"]`)?.focus({ preventScroll: true }); tell(); return true; };
   const onsubmit = e => {
     if (e.target.id === 'bta') { const q = document.getElementById('btq'), v = q.value; q.value = ''; q.focus(); say(v); return true; }
     if (e.target.id === 'local') { const n = document.getElementById('lp').value.trim(); if (n) { change({ locals: [...set().locals, n].slice(0, 20) }); render(); document.getElementById('lp')?.focus(); } return true; }
     return false;
   };
   // Après un rechargement : on reprend au début de la chanson en cours, les scores sont gardés.
-  const resume = () => { const b = S().bt; if (!b) return; if (b.phase === 'end') return; if (b.phase === 'reveal') { cur = ''; return void phase('reveal', b.mode === 'write' ? 4000 : 0); } if (b.mode === 'write') b.round = {}; else Object.values(b.round).forEach(r => { delete r.bz; }); /* maître du jeu : les points déjà donnés restent cochés */ b.buzz = null; b.over = false; cur = ''; phase('ready', READY); };
+  const resume = () => { const b = S().bt; if (!b) return; if (b.phase === 'end') return; if (!b.plan) { S().bt = null; return void go('home'); } /* partie commencée avant la mise à jour du jeu */ gather(); if (b.phase === 'round') return void phase('round'); if (b.phase === 'reveal') { cur = ''; return void phase('reveal', b.mode === 'write' ? 4000 : 0); } if (b.mode === 'write') b.round = {}; else Object.values(b.round).forEach(r => { delete r.bz; }); /* maître du jeu : les points déjà donnés restent cochés */ b.buzz = null; b.over = false; cur = ''; phase('ready', READY); };
   // Partie surprise : dix chansons très connues d'un thème tiré au sort.
   const surprise = k => { if (S().room) ctx.closeRoom(); unlock(); begin('', k); };
-  return { surprise, home, mount, daily, setup, ready, view, waiting, patch, sync: () => sync(state()), hush, heard, buzzed, pub, unpack, receive, outbox, acts, onchange, onsubmit, resume, TOTAL, name: () => listName(set().themes) };
+  const shift = t => { S().teamOf = { ...(S().teamOf || {}), ...t }; };
+  return { surprise, attrs, on, bar, all, lists, gather, sides, shift, teams: () => (set().teams && !solo() ? set().teams : 0), useTv: () => { if (set().sound !== 'tv') change({ sound: 'tv' }); }, daily, setup, ready, view, waiting, patch, sync: () => sync(state()), hush, heard, buzzed, pub, unpack, receive, outbox, acts, onchange, onsubmit, resume, TOTAL, name: () => listName(set().themes) };
 };
