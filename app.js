@@ -597,7 +597,10 @@ const boot = d => { const early = app.classList.contains('early'); app.classList
   else if (['join', 'create'].includes(S.view) && !tele) S.view = 'home';
   if (S.room) connect(); else if (S.game?.remote && Engine.next(S.game)) S.game = null;
   if (S.view === 'btset' && !S.room) S.bt = null;
-  save(); render(); if (S.view === 'bt') BT.resume(); else if (!S.room) S.bt = null;
+  if (S.bt && !S.bt.plan) { S.bt = null; if (S.view === 'bt') S.view = 'home'; } // partie commencée avant une mise à jour du jeu
+  // Une partie illisible ne doit jamais laisser la page vide : on l'abandonne, et on garde les listes, les records et le prénom.
+  try { render(); } catch (e) { setTimeout(() => { throw e; }); Object.assign(S, { bt: null, game: null, setup: null, room: null, vote: null, view: 'home' }); render(); }
+  save(); if (S.view === 'bt') BT.resume(); else if (!S.room) S.bt = null;
 };
 // Clavier du téléphone ouvert : l'affiche se fait plus petite pour que la réponse reste visible.
 window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('clavier', visualViewport.height < innerHeight * .8));
