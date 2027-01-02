@@ -44,6 +44,13 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Le buzz doit rester instantané : l'appui répond sur `pointerdown`, sans attendre le réseau.
 - Pas d'indice sur la pochette avant la réponse dans ce mode.
 
+## Règles réglables du blind test entre amis
+- Tout se règle dans le salon (`btSet` dans `blind-ui.js`), repliable quand c'est du détail. Seul, défi du jour et partie surprise gardent les règles d'origine, pour que les records restent comparables.
+- **Raté au buzzer** : 0, −1 (par défaut) ou −2 points, score négatif possible, jamais multiplié en finale.
+- **Bruit du buzz** : douze bruits, chacun choisit le sien dans le salon ; sans choix, le jeu en donne un différent à chacun. On peut le couper.
+- **Équipes** : sans (par défaut), 2, 3 ou 4. Chacun rejoint la sienne, l'hôte déplace les joueurs ou mélange. Après un raté, toute l'équipe est bloquée, ou seulement le joueur. À l'écrit, les points de chacun s'additionnent (par défaut) ou seul le meilleur joueur compte. Les scores des équipes se cachent pendant la musique, comme les autres.
+- **Manche finale** : 0, 1, 3 (par défaut) ou 5 chansons, extraits de 3, 5 (par défaut), 10 s ou normaux, points ×1, ×2 (par défaut) ou ×3. À l'écrit, il reste dix secondes après l'extrait pour taper. La soirée en manches a sa propre finale, points ×2.
+
 ## Design voulu
 - Premium, classe et simple. Garder l'identité du site : polices Anybody et Onest, orange `#ff4a1f`.
 - Buzzer : gros bouton rond **vu de dessus**, animé, vert à l'appui. Pas de buzzer dessiné de face, pas de « BUZZ » géant.

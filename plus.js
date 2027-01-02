@@ -85,8 +85,10 @@ const Fx = (() => {
     // Un son de buzz par joueur, pour savoir qui a buzzé sans regarder. Sixième valeur : la note glisse jusque-là.
     bz0: [[430, 0, .13, 'sine', .5, 1050], [1050, .11, .16, 'sine', .3]], bz1: [[1319, 0, .5, 'sine', .34], [2637, 0, .28, 'sine', .12], [1760, .1, .55, 'sine', .3]], bz2: [[392, 0, .12, 'square', .12], [494, 0, .12, 'square', .12], [392, .16, .2, 'square', .12], [494, .16, .2, 'square', .12]], bz3: [[170, 0, .34, 'triangle', .5, 560], [560, .2, .2, 'sine', .22, 300]],
     bz4: [[1500, 0, .26, 'sawtooth', .13, 240]], bz5: [[784, 0, .16, 'triangle', .34], [988, .07, .16, 'triangle', .34], [1319, .14, .34, 'triangle', .34]], bz6: [[1250, 0, .1, 'sine', .42, 520], [820, .11, .14, 'sine', .42, 1650]], bz7: [[523, 0, .11, 'sawtooth', .13], [659, .1, .11, 'sawtooth', .13], [784, .2, .32, 'sawtooth', .15]],
+    bz8: [[95, 0, .2, 'sine', .7, 48], [95, .16, .34, 'sine', .7, 42]], bz9: [[370, 0, .11, 'sawtooth', .2, 250], [350, .15, .16, 'sawtooth', .2, 220]], bz10: [[220, 0, .07, 'square', .13], [330, .07, .07, 'square', .13], [165, .14, .07, 'square', .13], [440, .21, .12, 'square', .13]], bz11: [[600, 0, .2, 'triangle', .36, 1100], [1100, .19, .2, 'triangle', .36, 600], [600, .38, .2, 'triangle', .36, 1100]],
     tick: [[880, 0, .06, 'sine', .12]], notch: [[1900, 0, .018, 'triangle', .035]], hit: [[98, 0, .3, 'sine', .4], [523, .02, .16, 'triangle', .12]], win: [[523, 0, .16, 'triangle', .2], [659, .12, .16, 'triangle', .2], [784, .24, .16, 'triangle', .2], [1047, .36, .5, 'triangle', .24]]
   };
+  const NOISES = ['Bulle', 'Clochette', 'Klaxon', 'Ressort', 'Laser', 'Harpe', 'Goutte', 'Fanfare', 'Tambour', 'Canard', 'Robot', 'Sirène'];
   const sfx = name => {
     if (!on || ctx?.state !== 'running') return; const t = ctx.currentTime;
     for (const [f, at, d, type, v, to] of SOUND[name]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at); if (to) o.frequency.exponentialRampToValueAtTime(to, t + at + d); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + .008); g.gain.exponentialRampToValueAtTime(.0008, t + at + d); o.connect(g).connect(ctx.destination); o.start(t + at); o.stop(t + at + d + .02); }
@@ -147,5 +149,5 @@ const Fx = (() => {
     if (navigator.canShare?.({ files: [m.file] })) try { await navigator.share({ files: [m.file] }); return ''; } catch (e) { if (e?.name === 'AbortError') return ''; }
     const a = document.createElement('a'), u = URL.createObjectURL(m.file); a.href = u; a.download = m.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); return 'Image enregistrée';
   };
-  return { disc, from, send, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, get made() { return made; }, set sound(v) { on = v; } };
+  return { disc, from, send, reorder, rise, flood, demo, calm, dock, fly, splash, hide, confetti, sfx, awake, prepare, share, TINT, NOISES, get made() { return made; }, set sound(v) { on = v; } };
 })();

@@ -385,8 +385,8 @@ const marks = () => {
 const patch = () => { document.querySelectorAll('[data-state]').forEach(e => { const t = stateText(); if (e.textContent !== t) e.textContent = t; }); put('[data-people]', peopleList()); if (S.room?.open) put('[data-crew]', crew()); if (inLobby() && S.room) { put('[data-foot]', salonFoot()); put('[data-dock]', people.size ? Fx.dock() : ''); } document.querySelectorAll('[data-ballots]').forEach(e => { e.innerHTML = ballots(); }); document.querySelectorAll('[data-act]').forEach(e => { const h = action(); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }); marks(); };
 const pack = g => ({ name: g.name, songs: g.songs, slots: g.slots, wins: g.wins, scores: g.scores, done: g.log.length, uid: g.uid, turn: g.turn || 0, stats: Engine.next(g) ? null : Engine.stats(g) });
 // Hôte : envoie l'état complet à chaque changement, puis régulièrement au cas où un message se perd.
-const tell = () => { if (S.room?.role === 'host' && S.room.kind === 'blind') { const n = BT.teams(), T = n ? Blind.share(crowd().map(p => p.id), n, S.teamOf) : {}; return Room.send({ t: 'st', kind: 'blind', rule: S.btSet?.game || 'classic', teams: n, list: BT.name(), game: null, bt: S.bt ? BT.pub() : null, people: voters().map(p => ({ ...p, team: T[p.id] || 0 })), reveal: null, pick: ['home', 'themes'].includes(S.view) && !S.bt }); } if (S.room?.role === 'host') Room.send({ t: 'st', pick: ['home', 'themes'].includes(S.view) && !!S.room.open, list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal, left: due ? Math.max(1, due - Date.now()) : 0, count: S.setup ? (S.setup.size && S.setup.size < S.setup.songs.length ? S.setup.size : S.setup.songs.length) : 0 }); };
-const hello = () => Room.send(isTv() ? { t: 'hi', tv: 1 } : { t: 'hi', side: S.side, name: S.me.name, vote: myVote, bt: BT.outbox() });
+const tell = () => { if (S.room?.role === 'host' && S.room.kind === 'blind') { const n = BT.teams(), T = n ? BT.spots(n) : {}; return Room.send({ t: 'st', kind: 'blind', rule: S.btSet?.game || 'classic', buz: BT.buz(), teams: n, list: BT.name(), game: null, bt: S.bt ? BT.pub() : null, people: voters().map(p => ({ ...p, team: T[p.id] || 0 })), reveal: null, pick: ['home', 'themes'].includes(S.view) && !S.bt }); } if (S.room?.role === 'host') Room.send({ t: 'st', pick: ['home', 'themes'].includes(S.view) && !!S.room.open, list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal, left: due ? Math.max(1, due - Date.now()) : 0, count: S.setup ? (S.setup.size && S.setup.size < S.setup.songs.length ? S.setup.size : S.setup.songs.length) : 0 }); };
+const hello = () => Room.send(isTv() ? { t: 'hi', tv: 1 } : { t: 'hi', side: S.side, bz: S.me.bz ?? null, name: S.me.name, vote: myVote, bt: BT.outbox() });
 const last = new Map(); // dernière réaction de chacun
 const text = (s, n) => String(s ?? '').slice(0, n);
 // Les données d'un autre téléphone sont vérifiées avant usage.
@@ -407,7 +407,7 @@ const unpack = m => {
     const d = Engine.next(game); if (d && d.pair.some(v => v === null)) throw 0;
   }
   const rv = m.reveal && { side: m.reveal.side ? 1 : 0, tie: !!m.reveal.tie, names: [0, 1].map(k => m.reveal.names[k].slice(0, 40).map(s => text(s, 20))), dbl: [0, 1].map(k => (m.reveal.dbl?.[k] || []).slice(0, 40).map(Boolean)) };
-  return { rule: ['flash', 'frise', 'soiree'].includes(m.rule) ? m.rule : 'classic', teams: int(m.teams, 5) || 0, pick: !!m.pick, kind: m.kind === 'blind' ? 'blind' : 'duel', bt: m.bt ? BT.unpack(m.bt) : null, host: text(m.id, 40), list: text(m.list, 80), game, reveal: rv || null, people: m.people.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), voted: !!p.voted, left: int(p.left, 9) || 0, team: int(p.team, 4) || 0 })), left: int(m.left, 120001) || 0, count: int(m.count, 129) || 32 };
+  return { rule: ['flash', 'frise', 'soiree'].includes(m.rule) ? m.rule : 'classic', buz: !!m.buz, teams: int(m.teams, 5) || 0, pick: !!m.pick, kind: m.kind === 'blind' ? 'blind' : 'duel', bt: m.bt ? BT.unpack(m.bt) : null, host: text(m.id, 40), list: text(m.list, 80), game, reveal: rv || null, people: m.people.slice(0, 40).map(p => ({ id: text(p.id, 40), name: text(p.name, 20), voted: !!p.voted, left: int(p.left, 9) || 0, team: int(p.team, 4) || 0 })), left: int(m.left, 120001) || 0, count: int(m.count, 129) || 32 };
 };
 const heard = m => {
   if (typeof m.id !== 'string' || !/^[0-9a-f]{16}$/.test(m.id)) return; // forme de Room.uid()
@@ -418,7 +418,7 @@ const heard = m => {
     if (m.t === 'hi' && m.tv) { const fresh = !screens.size; if (screens.size > 3 && !screens.has(m.id)) return; screens.set(m.id, 0); if (fresh) { if (S.room.kind === 'blind') BT.useTv(); if (S.view === 'btset') render(); put('[data-tv]', '<b class="ok">Télé reliée</b>'); } return tell(); }
     if (m.t !== 'hi' || (!people.has(m.id) && people.size >= 30)) return;
     const old = people.get(m.id), v = m.vote && [0, 1].includes(m.vote.v) ? m.vote : null;
-    const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, x: !!v?.x, missed: 0, side: [0, 1, 2, 3].includes(m.side) ? m.side : null }; if (p.side !== null && p.side !== old?.side) BT.shift({ [m.id]: p.side });
+    const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, x: !!v?.x, missed: 0, bz: Number.isInteger(m.bz) && m.bz >= 0 && m.bz < Fx.NOISES.length ? m.bz : null, side: [0, 1, 2, 3].includes(m.side) ? m.side : null }; if (p.side !== null && p.side !== old?.side) BT.shift({ [m.id]: p.side });
     people.set(m.id, p); if (S.bt && !S.bt.solo) BT.heard(m.id, m.bt);
     if (!old || old.name !== p.name || old.key !== p.key || old.v !== p.v || old.x !== p.x || old.side !== p.side) { patch(); tell(); settle(); }
     return;
@@ -427,7 +427,7 @@ const heard = m => {
   if (m.t === 'end' && m.id === live?.host) { closed = 'L’hôte a fermé la partie.'; joinCode = ''; invited = false; return quit(false); }
   if (m.t !== 'st' || (live && live.host !== m.id && live.quiet < 4)) return;
   let nx; try { nx = unpack(m); } catch { return; }
-  const keyOf = l => (l.bt ? 'bt' + l.bt.uid + (l.bt.phase === 'end') + (l.bt.phase === 'round') + l.bt.rnd.i : l.game ? turnKey(l.game) : 'lobby' + l.kind + l.list + l.pick + l.count + l.teams), before = live && keyOf(live), now = keyOf(nx);
+  const keyOf = l => (l.bt ? 'bt' + l.bt.uid + (l.bt.phase === 'end') + (l.bt.phase === 'round') + l.bt.rnd.i : l.game ? turnKey(l.game) : 'lobby' + l.kind + l.list + l.pick + l.count + l.teams + l.rule + l.buz), before = live && keyOf(live), now = keyOf(nx);
   if (nx.game && nx.reveal && live?.game) { const d = Engine.next(live.game); if (d) flow = Covers.grounds(...d.pair.map(i => live.game.songs[i]))[nx.reveal.side]; }
   live = { ...nx, quiet: 0 }; due = nx.left ? Date.now() + nx.left : 0;
   if (nx.bt) BT.receive(nx.bt); else BT.hush();

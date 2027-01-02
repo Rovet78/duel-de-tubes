@@ -113,10 +113,10 @@ const Blind = (() => {
   const TEAMS = ['Les Roses', 'Les Jaunes', 'Les Bleus', 'Les Verts'];
   // Répartition équilibrée : on garde les choix déjà faits, les autres vont dans l'équipe la moins nombreuse.
   const share = (ids, teams, chosen = {}) => { const out = {}, n = Array(teams).fill(0); for (const id of ids) if (Number.isInteger(chosen[id]) && chosen[id] >= 0 && chosen[id] < teams) { out[id] = chosen[id]; n[out[id]]++; } for (const id of ids) if (out[id] === undefined) { out[id] = n.indexOf(Math.min(...n)); n[out[id]]++; } return out; };
-  // Ce que l'équipe a trouvé : le titre de l'un et l'artiste d'un autre s'additionnent, au temps du dernier des deux.
-  const merge = list => { const first = k => list.filter(r => r?.[k]).sort((x, y) => (x[k + 'ms'] ?? x.ms ?? 0) - (y[k + 'ms'] ?? y.ms ?? 0))[0], t = first('t'), a = first('a'); return { t: !!t, a: !!a, st: t?.st, ms: t && a ? Math.max(t.tms ?? t.ms ?? 0, a.ams ?? a.ms ?? 0) : undefined, ok: list.some(r => r?.ok) }; };
+  // Un bruit de buzz par joueur : son choix, sinon le premier que personne n'a pris.
+  const noises = (picks, n) => { const free = [...Array(n).keys()].filter(k => !picks.includes(k)); let i = 0; return picks.map(k => (Number.isInteger(k) && k >= 0 && k < n ? k : free.length ? free[i++ % free.length] : 0)); };
   // Classement avec ex æquo : 1, 1, 3…
   const ranking = list => { const l = [...list].sort((a, b) => b.score - a.score); return l.map(p => ({ ...p, rank: 1 + l.filter(q => q.score > p.score).length })); };
-  return { check, pool, draw, daily, streak, player, settle, ranking, FLASH, FLASH_SECS, flash, worth, fits, insert, program, roundAt, NAMES, TEAMS, share, merge };
+  return { check, pool, draw, daily, streak, player, settle, ranking, FLASH, FLASH_SECS, flash, worth, fits, insert, program, roundAt, NAMES, TEAMS, share, noises };
 })();
 if (typeof module !== 'undefined') module.exports = Blind;
