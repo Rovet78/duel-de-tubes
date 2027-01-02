@@ -17,7 +17,8 @@ const clearVote = () => { myVote = null; dbl = false; };
 const clock = () => { due = S.game?.remote && S.game.timer && Engine.next(S.game) ? Date.now() + S.game.timer * 1000 : 0; };
 const people = new Map(); // hôte : invités présents
 const screens = new Map(); // hôte : télés branchées sur la partie. Elles montrent le jeu, elles ne jouent pas.
-let tele = false; // on relie cet écran comme une télé
+let boss = ['', 0]; // télé qui attend : le premier téléphone qui la scanne, et quand
+const wide = () => matchMedia('(min-width:900px)').matches;
 const isTv = () => S.room?.role === 'guest' && !!S.room.tv;
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} window.claude?.hot?.snapshot?.(() => S); };
@@ -79,8 +80,8 @@ const avec = () => (picked ? `<b>${esc(BR.OF.get(picked).full)}</b><span>${LIBRA
 // Fond du site : un mur de vraies pochettes, celles du thème choisi, qui se fond dans leur couleur. Il reste en place quand la page se redessine.
 const mur = document.createElement('div'); mur.id = 'mur'; mur.setAttribute('aria-hidden', 'true'); document.body.prepend(mur);
 const fond = view => {
-  const play = ['duel', 'rank', 'bt', 'champ', 'table'].includes(view); mur.hidden = play || view === 'themes'; mur.className = view === 'home' ? '' : 'doux'; if (play || view === 'themes') return;
-  const k = view === 'btset' ? S.btSet?.themes?.find(k => LIBRARY[k]) : ['setup', 'lobby'].includes(view) ? S.setup?.theme || S.setup?.name : '', l = k && view === 'btset' ? LIBRARY[k] : k ? S.setup.songs : WALL, key = k || 'accueil'; if (mur.dataset.k === key) return; mur.dataset.k = key;
+  const fini = view === 'bt' && (guest() ? live?.bt : S.bt)?.phase === 'end' && (guest() ? live.bt : S.bt), play = !fini && ['duel', 'rank', 'bt', 'champ', 'table'].includes(view); mur.hidden = play || view === 'themes'; mur.className = fini ? 'final' : view === 'home' ? '' : 'doux'; if (play || view === 'themes') return;
+  const joue = fini ? BT.played(fini) : []; /* à la fin, le mur montre les pochettes de la partie */ const k = fini ? (joue.length > 3 ? 'fin' + fini.uid : '') : view === 'btset' ? S.btSet?.themes?.find(k => LIBRARY[k]) : ['setup', 'lobby'].includes(view) ? S.setup?.theme || S.setup?.name : '', l = k && fini ? joue : k && view === 'btset' ? LIBRARY[k] : k ? S.setup.songs : WALL, key = k || 'accueil'; if (mur.dataset.k === key) return; mur.dataset.k = key;
   const some = [...new Map(l.slice(0, 40).filter(Covers.md5).map(s => [Covers.md5(s), s])).values()], n = Math.min(20, some.length); hex = some.map(s => (Covers.ground(s).match(/#[0-9a-f]{6}/i) || [''])[0]).filter(Boolean), vif = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
   document.documentElement.style.setProperty('--fond', hex.find(h => vif(h) > 90) || hex[0] || '#ff4a1f'); // une vraie couleur, pas le gris d'une pochette en noir et blanc
   mur.innerHTML = n < 4 ? '' : `<div>${Array.from({ length: 20 }, (_, i) => Covers.mini(some[i % n])).join('')}</div>`;
@@ -120,14 +121,16 @@ const views = {
     ${s.custom ? `<p style="margin-bottom:24px"><button data-do="forget">${armed === 'forget' ? 'Confirmer la suppression' : 'Supprimer cette liste'}</button></p>` : ''}
     <div class="stick"><button class="go" data-do="start">Commencer</button></div></div>`;
   },
-  join: () => tele ? `<div class="wrap lobby"><div class="top"><button data-do="home">Accueil</button><h2>Écran de télé</h2></div><p class="lead">Cet écran montre la musique, les scores et le code. Les téléphones servent à répondre.</p><form id="join"><div><label for="jcode">Code affiché sur le téléphone qui a créé la partie</label><input type="text" class="code" id="jcode" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="6 caractères" value="${esc(joinCode)}"></div><p class="mute err" id="jerr" role="alert">${esc(closed)}</p><button class="go">Afficher la partie</button></form></div>` : `<div class="wrap lobby"><div class="top"><button data-do="home">Accueil</button><h2>${invited ? 'On t’invite à jouer' : 'Rejoindre une partie'}</h2></div>${invited ? '<p class="lead">Écris ton prénom et entre dans la partie. Pas besoin de compte.</p>' : ''}<form id="join"><div ${invited ? 'hidden' : ''}><label for="jcode">Code reçu</label><input type="text" class="code" id="jcode" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="6 caractères" value="${esc(joinCode)}"></div><div><label for="jname">Ton prénom</label><input type="text" id="jname" maxlength="20" autocomplete="given-name" value="${esc(S.me.name)}"></div><p class="mute err" id="jerr" role="alert">${esc(closed)}</p><button class="go">Entrer dans la partie</button></form></div>`,
+  // Sur le téléphone : relier une télé, avec ou sans salon déjà ouvert.
+  relier: () => `<div class="wrap lobby"><div class="top"><button data-do="retour">Retour</button><h2>Jouer sur la télé</h2></div><p class="lead">La télé montre le jeu et joue la musique. Les téléphones ne servent plus qu’à répondre.</p><ol class="etapes"><li><span>Sur la télé ou un ordinateur, ouvre <b>${esc(site())}</b></span></li><li><span>Touche <b>Jouer sur la télé</b>. Un grand code s’affiche.</span></li><li><span>Scanne-le avec l’appareil photo, ou écris-le ici.</span></li></ol><form id="tvlink"><div><label for="tvcode">Code affiché sur la télé</label><input type="text" class="code" id="tvcode" maxlength="7" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 caractères"></div><p class="mute err" id="tverr" role="status"></p><button class="go">Relier la télé</button></form></div>`,
+  join: () => `<div class="wrap lobby"><div class="top"><button data-do="home">Accueil</button><h2>${invited ? 'On t’invite à jouer' : 'Rejoindre une partie'}</h2></div>${invited ? '<p class="lead">Écris ton prénom et entre dans la partie. Pas besoin de compte.</p>' : ''}<form id="join"><div ${invited ? 'hidden' : ''}><label for="jcode">Code reçu</label><input type="text" class="code" id="jcode" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="6 caractères" value="${esc(joinCode)}"></div><div><label for="jname">Ton prénom</label><input type="text" id="jname" maxlength="20" autocomplete="given-name" value="${esc(S.me.name)}"></div><p class="mute err" id="jerr" role="alert">${esc(closed)}</p><button class="go">Entrer dans la partie</button></form></div>`,
   lobby() {
     const s = S.setup, count = size(s);
     return salon({ songs: s.songs, name: s.name, sub: duels(count), body: `${sizes(s)}
     <fieldset><legend>Temps pour voter</legend>${seg('timer', [[0, 'Libre'], [40, '40 s'], [20, '20 s']], s.timer || 0)}</fieldset>
     ${songList(s, count)}<p class="rule"><span class="x2">×2</span>${rule(count)}</p>` });
   },
-  room: () => isTv() ? `<div class="salle"><div><p class="marque">${live?.kind === 'blind' ? 'Blind test' : 'Duel de tubes'}</p><h1>${live ? esc(live.list || 'À vous de jouer') : 'Un instant'}</h1><p class="lead" data-state role="status">${esc(stateText())}</p><ul class="people${live?.teams ? ' squads' : ''}" data-people>${live ? peopleList() : ''}</ul></div><div class="invite"><div class="qr" role="img" aria-label="QR code pour rejoindre la partie">${qr(inviteUrl())}</div><p>Scanne pour jouer, ou entre ce code sur ${esc(site())}</p><div class="bigcode">${esc(S.room.code)}</div></div><button class="coin" data-do="quit">Quitter</button></div>` : `<div class="wrap lobby"><div class="top"><button data-do="quit">Quitter</button><h2>${live ? 'Tu es dans la partie' : 'Un instant'}</h2></div>${live ? `<div class="ticket" style="${Covers.ground([live.list, ''])}"><div class="tt big"><p>${esc(live.people[0]?.name || 'L’hôte')} a choisi</p><h3>${esc(live.list)}</h3></div></div>` : ''}<p class="lead" data-state role="status">${esc(stateText())}</p>${live ? `<section><h2>Joueurs</h2><ul class="people${live.teams ? ' squads' : ''}" data-people>${peopleList()}</ul>${Fx.dock()}</section>${live.kind === 'blind' ? BT.waiting(live) : `<p class="rule"><span class="x2">×2</span>${rule(live.count)}</p>`}` : ''}</div>`,
+  room: () => isTv() && !live ? `<div class="salle libre"><div><p class="marque">Duel de tubes</p><h1>Scanne pour jouer</h1><p class="lead">Le premier téléphone choisit la musique et mène la partie. Les autres scannent ensuite.</p><form id="join"><label for="jcode">Une partie est déjà ouverte&nbsp;? Entre son code</label><div class="inline"><input type="text" class="code" id="jcode" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="6 caractères"><button>Afficher</button></div><p class="mute err" id="jerr" data-state role="status">${esc(stateText())}</p></form></div><div class="invite"><div class="qr" role="img" aria-label="QR code pour commencer une partie">${qr(inviteUrl())}</div><p>Ou écris ce code sur ton téléphone, dans « Jouer sur la télé »</p><div class="bigcode">${esc(S.room.code)}</div></div><button class="coin" data-do="quit">Quitter</button></div>` : isTv() ? `<div class="salle"><div><p class="marque">${live?.kind === 'blind' ? 'Blind test' : 'Duel de tubes'}</p><h1>${live ? esc(live.list || 'À vous de jouer') : 'Un instant'}</h1><p class="lead" data-state role="status">${esc(stateText())}</p><ul class="people${live?.teams ? ' squads' : ''}" data-people>${live ? peopleList() : ''}</ul></div><div class="invite"><div class="qr" role="img" aria-label="QR code pour rejoindre la partie">${qr(inviteUrl())}</div><p>Scanne pour jouer, ou entre ce code sur ${esc(site())}</p><div class="bigcode">${esc(S.room.code)}</div></div><button class="coin" data-do="quit">Quitter</button></div>` : `<div class="wrap lobby"><div class="top"><button data-do="quit">Quitter</button><h2>${live ? 'Tu es dans la partie' : 'Un instant'}</h2></div>${live ? `<div class="ticket" style="${Covers.ground([live.list, ''])}"><div class="tt big"><p>${esc((live.people[0]?.name || 'Hôte').replace(/^Hôte$/, 'L’hôte'))} a choisi</p><h3>${esc(live.list)}</h3></div></div>` : ''}<p class="lead" data-state role="status">${esc(stateText())}</p>${live ? `<section><h2>Joueurs</h2><ul class="people${live.teams ? ' squads' : ''}" data-people>${peopleList()}</ul>${Fx.dock()}</section>${live.kind === 'blind' ? BT.waiting(live) : `<p class="rule"><span class="x2">×2</span>${rule(live.count)}</p>`}` : ''}</div>`,
   btset: () => BT.setup(), bt: () => BT.view(),
   duel() {
     const g = G(), far = guest() || hosting(), gr = Covers.grounds(...Engine.next(g).pair.map(song)), d = Engine.next(g), done = g.log.length;
@@ -189,10 +192,11 @@ const size = s => (s.size && s.size < s.songs.length ? s.size : s.songs.length);
 const duels = n => `${n} chansons, ${n - 1} duel${n > 2 ? 's' : ''}`;
 const sizes = s => { const n = s.songs.length; return `<fieldset><legend>Nombre de chansons</legend>${seg('size', [...[8, 16, 32, 64].filter(x => x < n).map(x => [x, x]), [0, n]], size(s) === n ? 0 : s.size)}</fieldset>`; };
 const songList = (s, count) => `<section><button data-do="titles" aria-expanded="${titles}">${titles ? 'Masquer les chansons' : 'Voir les chansons'}</button>${s.theme && LIBRARY[s.theme]?.length > 16 ? ' <button data-do="redraw">Nouveau tirage</button>' : ''}${titles ? `<ul class="rows" style="margin-top:12px">${s.songs.map(([t, a], i) => `<li ${i >= count ? 'style="opacity:.4"' : ''}><i>${i + 1}</i>${Covers.mini([t, a])}<div><b>${esc(t)}</b><br><span class="mute">${esc(a)}</span></div><button data-do="cut" data-i="${i}" aria-label="Retirer ${esc(t)}" ${s.songs.length <= 2 ? 'disabled' : ''}>×</button></li>`).join('')}</ul>` : ''}</section>`;
+const tvText = () => (screens.size ? 'Télé reliée. Les téléphones servent à répondre.' : 'Elle montre le jeu, les téléphones servent à répondre.');
 const ticket = (songs, name, sub, code, swap) => `<div class="ticket" style="${Covers.ground(songs[0])}"><div class="strip">${songs.slice(0, 5).map(Covers.mini).join('')}</div><div class="tt"><div><h3>${esc(name)}</h3><p>${sub}</p></div>${code || swap ? '<button data-do="themes">Changer</button>' : ''}</div>${code ? `<div class="stub"><div class="qr" role="img" aria-label="QR code pour rejoindre la partie">${qr(inviteUrl())}</div><div><p>Scanne pour jouer, ou entre le code</p><div class="bigcode">${esc(S.room.code)}</div></div></div>` : ''}</div>`;
 // Salon d'invitation, le même pour les deux modes. extra : dans la section Joueurs, before puis body : réglages en dessous.
 const salon = ({ songs, name, sub, before = '', extra = '', body = '' }) => `<div class="wrap lobby"><div class="top"><button data-do="closeRoom">${armed === 'closeRoom' ? 'Fermer le salon ?' : 'Annuler'}</button><h2>Invite tes amis</h2></div>
-    ${ticket(songs, name, sub, true)}${window.claude ? '' : `<p class="relier">Une télé ou un ordinateur ? Ouvre <b>${esc(site())}/#tv</b> dessus et entre le code. Elle affiche le jeu, les téléphones servent à répondre.<span data-tv>${screens.size ? '<b class="ok">Télé reliée</b>' : ''}</span></p>`}
+    ${ticket(songs, name, sub, true)}${window.claude ? '' : `<div class="relier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M8 20.5h8"/></svg><p><b>Jouer sur la télé</b><span data-tv>${tvText()}</span></p><button data-do="relier">${screens.size ? 'En ajouter une' : 'Relier'}</button></div>`}
     <form class="namer"><div><label for="hname">Ton prénom</label><input type="text" id="hname" maxlength="20" autocomplete="given-name" enterkeyhint="done" placeholder="Pour que tes amis te reconnaissent" value="${esc(S.me.name)}"></div></form>
     <section><h2>Joueurs</h2><ul class="people${sided() ? ' squads' : ''}" data-people>${peopleList()}</ul><p class="mute" data-state role="status">${esc(stateText())}</p>${extra}<div data-dock>${people.size ? Fx.dock() : ''}</div></section>
     ${before}
@@ -226,7 +230,7 @@ const sided = () => (guest() ? (live?.kind === 'blind' ? live.teams : 0) : S.vie
 const crowd = () => [...voters(), ...(S.btSet?.mode !== 'write' ? (S.btSet?.locals || []).map((n, i) => ({ id: 'l' + i, name: n })) : [])];
 const duelBar = () => { const l = listOf(S.pick); return l ? pickBar(`<b>${esc(l.name)}</b>, ${l.songs.length} chansons`, 'solo', 'invite') : ''; };
 const lucky = () => (armed === 'surprise' ? LUCKY.replace('Partie surprise', 'Remplacer ta partie ?').replace('Un thème au hasard, et c’est parti', 'Tu as un tournoi en cours. Touche encore pour l’effacer') : LUCKY);
-const strip = () => (window.claude ? '' : S.room?.open ? `<div class="friends slim"><p><b>Ton salon est ouvert</b><br><span data-crew>${crew()}</span></p><button data-do="closeRoom">${armed === 'closeRoom' ? 'Sûr ?' : 'Fermer'}</button></div>` : '<div class="friends slim quiet"><p>Un ami a déjà créé une partie&nbsp;?</p><button data-do="tele" class="large">Écran de télé</button><button data-do="code">J’ai un code</button></div>');
+const strip = () => (window.claude ? '' : S.room?.open ? `<div class="friends slim"><p><b>Ton salon est ouvert</b><br><span data-crew>${crew()}</span></p><button data-do="closeRoom">${armed === 'closeRoom' ? 'Sûr ?' : 'Fermer'}</button></div>` : '<div class="friends slim quiet"><p>Un ami a déjà créé une partie&nbsp;?</p><button data-do="tele">Jouer sur la télé</button><button data-do="code">J’ai un code</button></div>');
 const crew = () => (people.size ? `${[...people.values()].map(p => esc(p.name)).slice(0, 4).join(', ')}${people.size > 4 ? '…' : ''} attend${people.size > 1 ? 'ent' : ''} ton choix.` : `Code ${esc(S.room.code)}`);
 const foot = () => `<p class="feet"><button data-do="sfx" aria-pressed="${S.sfx}">Bruitages : ${S.sfx ? 'oui' : 'non'}</button></p>`;
 const rule = n => { const j = Engine.jokers(n); return `<span>Chacun a <b>${j} vote${j > 1 ? 's' : ''} double${j > 1 ? 's' : ''}</b> à garder pour sauver sa chanson. Personne ne le voit avant le résultat.</span>`; };
@@ -358,18 +362,20 @@ const fillBar = (sel, html) => { const e = document.querySelector(sel), was = e?
 const inLobby = () => S.view === 'lobby' || S.view === 'btset';
 const peopleList = () => sided() ? BT.sides(guest() ? voters() : crowd(), sided()) : voters().map((p, i) => `<li>${face1(p.name, i)}<span>${esc(p.name)}${p.id === S.me.id ? ' (toi)' : ''}</span></li>`).join('') + (inLobby() && !people.size ? '<li class="empty"><span class="av" aria-hidden="true">+</span><span>Ton ami</span></li>' : '');
 const ballots = () => voters().map((p, i) => face1(p.name, i).replace('class="av"', `class="av${p.voted ? ' in' : ''}"`)).join('');
-const inviteUrl = () => location.origin + location.pathname + '#' + S.room.code;
+const inviteUrl = () => location.origin + location.pathname + '#' + (isTv() && !live ? 'tele-' : '') + S.room.code; // télé sans partie : celui qui scanne devient le maître du jeu
 // Le dessin du QR code n'est chargé que pour un salon.
 let drawer = null;
 const needQr = () => { drawer ||= new Promise((ok, no) => { const e = document.createElement('script'); e.src = document.querySelector('meta[name=qr]').content; e.onload = ok; e.onerror = () => { e.remove(); drawer = null; no(); }; document.head.append(e); }); drawer.then(() => document.querySelectorAll('.qr:empty').forEach(e => { e.innerHTML = qr(inviteUrl()); }), () => {}); };
 const qr = url => { if (typeof qrcode === 'undefined') { needQr(); return ''; } const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; return `<svg viewBox="-3 -3 ${n + 6} ${n + 6}" shape-rendering="crispEdges"><path d="${d}"/></svg>`; };
 const stateText = () => {
   if (!Room.online) return Date.now() - since > 15000 ? 'Connexion impossible. Vérifie ton réseau.' : 'Connexion…';
+  if (isTv() && !live) return S.room.asked && Date.now() - since > 12000 ? 'Partie introuvable. Vérifie le code affiché sur le téléphone.' : S.room.asked ? 'Recherche de la partie…' : '';
+  if (S.room?.first) return Date.now() - since > 12000 ? 'Télé introuvable. Vérifie qu’elle affiche toujours ce code.' : 'Liaison avec la télé…';
   if (guest() && !live) return Date.now() - since > 12000 ? 'Partie introuvable. Vérifie le code, et que l’hôte a la page ouverte.' : 'Recherche de la partie…';
   if (guest() && live.quiet >= 4) return 'L’hôte ne répond plus. Il revient peut-être bientôt.';
-  if (guest() && live.pick) return `${live.people[0]?.name || 'L’hôte'} choisit la suite…`;
+  if (guest() && live.pick) return `${(live.people[0]?.name || 'Hôte').replace(/^Hôte$/, 'L’hôte')} choisit ${live.kind === 'blind' ? 'la musique' : 'la suite'}…`;
   if (isTv() && !live.game) return live.people.length > 1 ? 'Tout le monde est là ?' : 'Les joueurs apparaissent ici dès qu’ils entrent.';
-  if (guest() && !live.game) return `Attends que ${live.people[0]?.name || 'l’hôte'} lance ${live.kind === 'blind' ? 'la partie' : 'le tournoi'}.`;
+  if (guest() && !live.game) return `Attends que ${(live.people[0]?.name || 'Hôte').replace(/^Hôte$/, 'l’hôte')} lance ${live.kind === 'blind' ? 'la partie' : 'le tournoi'}.`;
   if (inLobby()) return people.size ? 'Tout le monde est là ? Appuie sur Commencer.' : 'Ils apparaîtront ici dès qu’ils entrent.';
   const rv = guest() ? live.reveal : reveal, all = voters(), n = all.filter(p => p.voted).length;
   if (rv) {
@@ -402,7 +408,7 @@ const patch = () => { document.querySelectorAll('[data-state]').forEach(e => { c
 const pack = g => ({ name: g.name, songs: g.songs, slots: g.slots, wins: g.wins, scores: g.scores, done: g.log.length, uid: g.uid, turn: g.turn || 0, stats: Engine.next(g) ? null : Engine.stats(g) });
 // Hôte : envoie l'état complet à chaque changement, puis régulièrement au cas où un message se perd.
 const tell = () => { if (S.room?.role === 'host' && S.room.kind === 'blind') { const n = BT.teams(), T = n ? BT.spots(n) : {}; return Room.send({ t: 'st', kind: 'blind', rule: S.btSet?.game || 'classic', buz: BT.buz(), teams: n, list: BT.name(), game: null, bt: S.bt ? BT.pub() : null, people: voters().map(p => ({ ...p, team: T[p.id] || 0 })), reveal: null, pick: ['home', 'themes'].includes(S.view) && !S.bt }); } if (S.room?.role === 'host') Room.send({ t: 'st', pick: ['home', 'themes'].includes(S.view) && !!S.room.open, list: S.room.open || !S.game?.remote ? S.setup?.name : S.game.name, game: S.room.open || !S.game?.remote ? null : pack(S.game), people: voters(), reveal, left: due ? Math.max(1, due - Date.now()) : 0, count: S.setup ? (S.setup.size && S.setup.size < S.setup.songs.length ? S.setup.size : S.setup.songs.length) : 0 }); };
-const hello = () => Room.send(isTv() ? { t: 'hi', tv: 1 } : { t: 'hi', side: S.side, bz: S.me.bz ?? null, name: S.me.name, vote: myVote, bt: BT.outbox() });
+const hello = () => Room.send(S.room?.first ? { t: 'hi', first: 1 } : isTv() ? { t: 'hi', tv: 1 } : { t: 'hi', side: S.side, bz: S.me.bz ?? null, name: S.me.name, vote: myVote, bt: BT.outbox() });
 const last = new Map(); // dernière réaction de chacun
 const text = (s, n) => String(s ?? '').slice(0, n);
 // Les données d'un autre téléphone sont vérifiées avant usage.
@@ -431,7 +437,8 @@ const heard = m => {
   if (m.t === 're') { const k = String(m.id), now = Date.now(); if (Number.isInteger(m.e) && (guest() ? live : people.has(k)) && now - (last.get(k) || 0) > 150) { last.set(k, now); Fx.fly(m.e, text(m.name, 20)); } return; }
   if (S.room?.role === 'host') {
     if (m.t === 'bye') { people.delete(m.id); screens.delete(m.id); patch(); tell(); return settle(); }
-    if (m.t === 'hi' && m.tv) { const fresh = !screens.size; if (screens.size > 3 && !screens.has(m.id)) return; screens.set(m.id, 0); if (fresh) { if (S.room.kind === 'blind') BT.useTv(); if (S.view === 'btset') render(); put('[data-tv]', '<b class="ok">Télé reliée</b>'); } return tell(); }
+    if (m.t === 'hi' && m.first) return tell(); // il croyait la télé libre : il verra que la partie existe
+    if (m.t === 'hi' && m.tv) { const fresh = !screens.size; if (screens.size > 3 && !screens.has(m.id)) return; screens.set(m.id, 0); if (fresh) { if (S.room.kind === 'blind') BT.useTv(); if (S.view === 'btset') render(); put('[data-tv]', tvText()); if (S.view === 'relier') acts.retour(); else if (S.view === 'lobby') render(); } return tell(); }
     if (m.t !== 'hi' || (!people.has(m.id) && people.size >= 30)) return;
     const old = people.get(m.id), v = m.vote && [0, 1].includes(m.vote.v) ? m.vote : null;
     const p = { name: text(m.name, 20) || 'Invité', key: v ? text(v.key, 60) : null, v: v ? v.v : null, x: !!v?.x, missed: 0, bz: Number.isInteger(m.bz) && m.bz >= 0 && m.bz < Fx.NOISES.length ? m.bz : null, side: [0, 1, 2, 3].includes(m.side) ? m.side : null }; if (p.side !== null && p.side !== old?.side) BT.shift({ [m.id]: p.side });
@@ -440,6 +447,17 @@ const heard = m => {
     return;
   }
   if (S.room?.role !== 'guest') return;
+  // Télé qui attend : elle nomme maître du jeu le premier qui la scanne, ou rejoint la partie qu'un téléphone lui indique.
+  if (isTv() && !live) {
+    if (m.t === 'hi' && m.first) { if (boss[0] !== m.id && Date.now() - boss[1] < 15000) return; boss = [m.id, Date.now()]; return Room.send({ t: 'chef', to: m.id }); }
+    if (m.t === 'tv' && Room.clean(m.to).length === 6) return show(Room.clean(m.to));
+  }
+  if (S.room.first) {
+    if (m.t === 'chef' && m.to === S.me.id) { const code = S.room.code; S.room = null; S.tab = 'blind'; openRoom('blind', code); return go('themes'); }
+    if (m.t === 'st') { joinCode = S.room.code; invited = true; S.room = null; Room.leave(); return go('join'); }
+    return;
+  }
+  if (isTv() && m.t === 'end' && m.id === live?.host) return show('');
   if (m.t === 'end' && m.id === live?.host) { closed = 'L’hôte a fermé la partie.'; joinCode = ''; invited = false; return quit(false); }
   if (m.t !== 'st' || (live && live.host !== m.id && live.quiet < 4)) return;
   let nx; try { nx = unpack(m); } catch { return; }
@@ -469,12 +487,19 @@ const settle = force => {
 const keepVote = () => { const g = G(), m = guest() ? myVote : { key: g && turnKey(g), v: myVote, x: dbl }; S.vote = m?.v === null || !m ? null : { ...m }; save(); };
 const backVote = g => { if (!g || S.vote?.key !== turnKey(g) || ![0, 1].includes(S.vote.v)) return false; myVote = guest() ? { ...S.vote } : S.vote.v; dbl = !!S.vote.x; return true; };
 const connect = () => { since = Date.now(); live = null; tab = null; clearVote(); if (hosting()) backVote(S.game); reveal = null; people.clear(); screens.clear(); clock(); Room.join(S.room.code, S.me.id, heard, () => { patch(); if (Room.online) S.room?.role === 'host' ? tell() : hello(); }); };
+// Cet écran devient une télé. Sans code, il en invente un et attend qu'un téléphone le scanne.
+const show = code => { S.room = { code: code || Room.newCode(), role: 'guest', tv: true, asked: !!code }; closed = ''; boss = ['', 0]; connect(); go('room'); };
+// Ce téléphone a scanné une télé (ou écrit son code). Son salon déjà ouvert s'y affiche ; sinon il en devient le maître du jeu.
+const pair = code => {
+  if (S.room?.role === 'host') { Room.whisper(code, S.me.id, { t: 'tv', to: S.room.code }); return true; }
+  if (S.room) Room.send({ t: 'bye' }); S.room = { code, role: 'guest', first: true }; closed = ''; connect(); go('room'); return false;
+};
 const quit = (say = true) => { if (say) Room.send({ t: 'bye' }); setTimeout(((c) => () => { if (!S.room) Room.leave(); })(), 250); S.room = null; live = null; tab = null; clearVote(); history.replaceState(null, '', location.pathname); go(closed ? 'join' : 'home'); };
 const closeRoom = () => { if (S.room) { Room.send({ t: 'end' }); setTimeout(() => { if (!S.room) Room.leave(); }, 250); } S.room = null; people.clear(); if (S.game?.remote) S.game = null; };
 setInterval(() => {
   if (!S.room) return;
   if (S.room.role === 'guest') { if (live) live.quiet++; hello(); }
-  else { people.forEach((p, id) => { if (++p.missed > 5) people.delete(id); }); screens.forEach((n, id) => { if (n > 4) { screens.delete(id); put('[data-tv]', ''); } else screens.set(id, n + 1); }); tell(); settle(); }
+  else { people.forEach((p, id) => { if (++p.missed > 5) people.delete(id); }); screens.forEach((n, id) => { if (n > 4) { screens.delete(id); put('[data-tv]', tvText()); } else screens.set(id, n + 1); }); tell(); settle(); }
   patch();
 }, 3000);
 setInterval(() => {
@@ -496,7 +521,7 @@ const start = s => {
   if (far) { Object.assign(S.game, { remote: true, uid: Room.uid(), turn: 0, timer: s.timer || 0, ballots: {}, names: {} }); S.room.open = false; clearVote(); reveal = null; }
   clock(); go('duel'); tell();
 };
-const openRoom = kind => { if (S.room?.role !== 'host') { if (S.room) Room.send({ t: 'bye' }); S.room = { code: Room.newCode(), role: 'host' }; S.room.kind = kind; S.room.open = true; connect(); } S.room.kind = kind; S.room.open = true; S.bt = null; if (S.game?.remote) S.game = null; };
+const openRoom = (kind, code) => { if (S.room?.role !== 'host') { if (S.room) Room.send({ t: 'bye' }); S.room = { code: code || Room.newCode(), role: 'host' }; S.room.kind = kind; S.room.open = true; connect(); } S.room.kind = kind; S.room.open = true; S.bt = null; if (S.game?.remote) S.game = null; };
 const arm = k => { if (armed === k) return true; armed = k; render(); return false; };
 
 let voted = 0; // heure du dernier vote sur ce téléphone
@@ -516,7 +541,8 @@ const acts = {
   choose: b => { S.pick = S.pick === b.dataset.id ? '' : b.dataset.id; save(); document.querySelectorAll('.theme[data-id]').forEach(e => e.setAttribute('aria-pressed', e.dataset.id === S.pick)); BR.marks(pickOn); fillBar('[data-duelbar]', duelBar()); },
   spin: () => BR.spin(),
   prendre: b => { picked = picked === b.dataset.k ? '' : b.dataset.k; if (picked) { if (S.tab === 'blind') BT.take(picked); else S.pick = 't:' + picked; save(); } document.querySelectorAll('.theme[data-do=prendre]').forEach(e => e.setAttribute('aria-pressed', e.dataset.k === picked)); put('[data-avec]', avec()); if (picked) document.querySelector('.doors')?.scrollIntoView({ block: 'center', behavior: Fx.calm() ? 'auto' : 'smooth' }); },
-  who: b => { S.who = b.dataset.v; const k = picked, alone = S.who === 'solo'; picked = ''; if (!k) return go('themes'); if (S.tab === 'blind') return BT.acts[alone ? 'btsolo' : 'btroom'](); acts[alone ? 'solo' : 'invite'](); }, themes: () => { if (S.room) { S.room.open = true; S.bt = null; } go('themes'); tell(); }, tele: () => { tele = true; joinCode = ''; closed = ''; go('join'); },
+  who: b => { S.who = b.dataset.v; const k = picked, alone = S.who === 'solo'; picked = ''; if (!k) return go('themes'); if (S.tab === 'blind') return BT.acts[alone ? 'btsolo' : 'btroom'](); acts[alone ? 'solo' : 'invite'](); }, themes: () => { if (S.room) { S.room.open = true; S.bt = null; } go('themes'); tell(); }, tele: () => { if (!wide()) return go('relier'); if (S.room) closeRoom(); show(''); document.documentElement.requestFullscreen?.().catch(() => {}); },
+  relier: () => go('relier'), retour: () => go(S.room?.role === 'host' ? (S.room.kind === 'blind' ? 'btset' : S.setup ? 'lobby' : 'home') : 'home'),
   shelf: b => { S.shelf = b.dataset.v; query = ''; save(); render(); const r = document.querySelector('.onglets [aria-pressed=true]'); r?.parentNode.scrollTo({ left: r.offsetLeft - 60 }); },
   // Un seul appui : la partie repart avec les derniers réglages.
   fast: () => {
@@ -537,7 +563,7 @@ const acts = {
   react: b => { if (!S.room || Date.now() - (last.get('me') || 0) < 200) return; last.set('me', Date.now()); Fx.fly(+b.dataset.e, 'Toi'); Room.send({ t: 're', e: +b.dataset.e, name: S.me.name || 'Hôte' }); },
   image: async b => { b.textContent = 'Un instant…'; note = await Fx.share(); if (b.isConnected) b.textContent = note || 'Partager en image'; note = ''; },
   cut: b => { S.setup.songs.splice(+b.dataset.i, 1); save(); render(); tell(); },
-  code: () => { tele = false; invited = false; joinCode = ''; closed = ''; go('join'); },
+  code: () => { invited = false; joinCode = ''; closed = ''; go('join'); },
   start: () => start(S.setup), begin: () => start(S.setup),
   closeRoom: () => { if (people.size && !arm('closeRoom')) return; closeRoom(); go('home'); },
   quit: () => { closed = ''; quit(); },
@@ -590,9 +616,13 @@ app.addEventListener('input', e => { if (e.target.id === 'hname') { S.me.name = 
 app.addEventListener('submit', e => {
   e.preventDefault(); if (BT.onsubmit(e)) return;
   if (e.target.classList.contains('namer')) return document.activeElement.blur();
+  if (e.target.id === 'tvlink') {
+    const i = document.getElementById('tvcode'), code = Room.clean(i.value), say = t => { const e = document.getElementById('tverr'); if (e) e.textContent = t; }; if (code.length !== 6) { say('Le code fait 6 caractères.'); return i.focus(); }
+    if (pair(code)) { say('Liaison avec la télé…'); setTimeout(() => say('Télé introuvable. Vérifie le code, et qu’elle l’affiche toujours.'), 9000); } return;
+  }
   if (e.target.id === 'join') {
     const name = document.getElementById('jname')?.value.trim(), code = Room.clean(document.getElementById('jcode').value), err = document.getElementById('jerr');
-    if (tele) { if (code.length !== 6) { err.textContent = 'Le code fait 6 caractères.'; return document.getElementById('jcode').focus(); } if (S.room) closeRoom(); S.room = { code, role: 'guest', tv: true }; closed = ''; connect(); document.documentElement.requestFullscreen?.().catch(() => {}); return go('room'); }
+    if (isTv()) { if (code.length !== 6) { err.textContent = 'Le code fait 6 caractères.'; return document.getElementById('jcode').focus(); } return show(code); }
     if (!name) { err.textContent = 'Écris ton prénom.'; return document.getElementById('jname').focus(); }
     if (code.length !== 6) { err.textContent = 'Le code fait 6 caractères.'; return document.getElementById('jcode').focus(); }
     if (S.room?.role === 'host' && armed !== 'join') { armed = 'join'; err.textContent = 'Ton salon sera fermé. Appuie encore pour confirmer.'; return; } // sans redessiner : la saisie reste
@@ -604,15 +634,18 @@ app.addEventListener('submit', e => {
   const l = { id: 'c' + Date.now(), name: S.draft.name.trim() || 'Ma liste', songs };
   S.custom.unshift(l); S.draft = { name: '', text: '' }; S.shelf = 'mine'; if (S.tab !== 'blind') S.pick = l.id; save(); render(); document.querySelector(`.theme[data-id="${l.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 });
+const tvCode = () => (location.hash.match(/^#tele-([a-z0-9]{6})$/i) || [])[1]?.toUpperCase() || '';
 const boot = d => { const early = app.classList.contains('early'); app.classList.remove('early'); app.classList.toggle('first', early); if (early) setTimeout(() => app.classList.remove('first'), 900);
   if (d && d.view) { S = { ...blank, ...d }; for (const k in blank) if (Array.isArray(blank[k]) && !Array.isArray(S[k])) S[k] = blank[k]; } // sauvegarde abîmée
-  if (/^#tv$/i.test(location.hash) && !window.claude) { tele = true; if (!S.room?.tv) S.view = 'join'; }
-  BT.gather(); const code = Room.clean(location.hash.slice(1));
+  const scan = !window.claude && tvCode(); let wait = null;
+  if (/^#tv$/i.test(location.hash) && !window.claude) { if (!S.room?.tv) S.room = { code: Room.newCode(), role: 'guest', tv: true }; S.view = 'room'; }
+  else if (scan) { history.replaceState(null, '', location.pathname); if (S.room?.role === 'host') { if (S.room.code !== scan) wait = scan; } else S.room = { code: scan, role: 'guest', first: true }; }
+  BT.gather(); const code = scan ? '' : Room.clean(location.hash.slice(1));
   if (window.claude) S.room = null;
   else if (code.length === 6 && S.room?.code !== code) { joinCode = code; invited = true; S.view = 'join'; }
   else if (S.room?.role === 'guest') S.view = 'room';
-  else if (['join', 'create'].includes(S.view) && !tele) S.view = 'home';
-  if (S.room) connect(); else if (S.game?.remote && Engine.next(S.game)) S.game = null;
+  else if (['join', 'create', 'relier'].includes(S.view)) S.view = 'home';
+  if (S.room) connect(); if (wait) pair(wait); if (!S.room && S.game?.remote && Engine.next(S.game)) S.game = null;
   if (S.view === 'btset' && !S.room) S.bt = null;
   if (S.bt && !S.bt.plan) { S.bt = null; if (S.view === 'bt') S.view = 'home'; } // partie commencée avant une mise à jour du jeu
   // Une partie illisible ne doit jamais laisser la page vide : on l'abandonne, et on garde les listes, les records et le prénom.
@@ -623,6 +656,6 @@ const boot = d => { const early = app.classList.contains('early'); app.classList
 window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('clavier', visualViewport.height < innerHeight * .8));
 // Podium : toucher l'écran passe le suspense.
 addEventListener('pointerdown', e => { if (e.target.closest?.('.champ.show')) app.classList.remove('enter'); });
-addEventListener('hashchange', () => { if (/^#tv$/i.test(location.hash)) return acts.tele(); const c = Room.clean(location.hash.slice(1)); if (c.length === 6 && c !== S.room?.code) { joinCode = c; invited = true; go('join'); } });
+addEventListener('hashchange', () => { if (/^#tv$/i.test(location.hash)) return S.room?.tv ? 0 : show(''); const s = tvCode(); if (s) { history.replaceState(null, '', location.pathname); return void pair(s); } const c = Room.clean(location.hash.slice(1)); if (c.length === 6 && c !== S.room?.code) { joinCode = c; invited = true; go('join'); } });
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 }

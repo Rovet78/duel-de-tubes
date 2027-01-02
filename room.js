@@ -71,12 +71,23 @@ const Room = (() => {
   const timed = (r, m) => { const t = performance.now(), rtt = t - m.a; if (!(rtt >= 0 && rtt < 5000) || !Number.isFinite(m.c)) return; const l = r.times.get(m.id) || []; l.push({ rtt, off: m.c - (m.a + rtt / 2), t }); if (l.length > 5) l.shift(); r.times.set(m.id, l); };
   const recent = id => (cur?.times.get(id) || []).filter(x => performance.now() - x.t < 15000);
 
+  // Du code du salon viennent l'adresse sur les relais et la clé qui chiffre tout.
+  const keys = async code => {
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('duel-de-tubes'), iterations: 100000 }, await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']), 384));
+    return { key: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']), topic: 'duel-de-tubes/' + Array.from(bits.slice(32), b => b.toString(16).padStart(2, '0')).join('') };
+  };
+  const seal = async (key, topic, m, me) => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify({ ...m, id: me, n: uid() })))), t = str(topic), p = new Uint8Array(t.length + 12 + c.length); p.set(t); p.set(iv, t.length); p.set(c, t.length + 12); return { p, near: p.subarray(t.length) }; };
+  // Un mot glissé dans un autre salon, sans quitter le sien : le téléphone dit à une télé quelle partie afficher.
+  const whisper = async (code, me, m) => {
+    const { key, topic } = await keys(code), l = RELAYS.map(u => link(u, topic, { change: () => say() }, () => {})); let said = 0;
+    const say = async () => { const { p } = await seal(key, topic, m, me); l.forEach(x => x.send(p)); };
+    const t = setInterval(() => { say(); if (++said > 6) { clearInterval(t); l.forEach(x => x.close()); } }, 1000);
+  };
+
   const join = async (code, me, onmsg, onchange) => {
     leave(); const r = cur = { links: [], peers: new Map(), tries: new Map(), times: new Map(), host: false, seen: new Set(), change: () => cur === r && onchange() };
-    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('duel-de-tubes'), iterations: 100000 }, await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']), 384));
-    const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const { key, topic } = await keys(code);
     if (cur !== r) return;
-    const topic = 'duel-de-tubes/' + Array.from(bits.slice(32), b => b.toString(16).padStart(2, '0')).join('');
     const got = async data => {
       try {
         const m = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12))));
@@ -91,13 +102,12 @@ const Room = (() => {
       } catch {}
     };
     // Tout part par les deux chemins, le premier arrivé compte. only : la liaison directe avec ce téléphone suffit si elle est ouverte.
-    r.send = async (m, only) => { if (m.t === 'st') r.host = true; /* seul l'hôte envoie l'état */ const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify({ ...m, id: me, n: uid() })))); const t = str(topic), p = new Uint8Array(t.length + 12 + c.length); p.set(t); p.set(iv, t.length); p.set(c, t.length + 12);
-      const near = p.subarray(t.length), one = only && r.peers.get(only); r.peers.forEach(q => { if (q.open && (!only || q === one)) try { q.ch.send(near); } catch {} }); if (!one?.open) r.links.forEach(l => l.send(p)); };
+    r.send = async (m, only) => { if (m.t === 'st') r.host = true; /* seul l'hôte envoie l'état */ const { p, near } = await seal(key, topic, m, me), one = only && r.peers.get(only); r.peers.forEach(q => { if (q.open && (!only || q === one)) try { q.ch.send(near); } catch {} }); if (!one?.open) r.links.forEach(l => l.send(p)); };
     r.links = RELAYS.map(u => link(u, topic, r, got));
   };
   const leave = () => { cur?.links.forEach(l => l.close()); cur?.peers.forEach(p => { try { p.pc.close(); } catch {} }); cur = null; };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cur?.links.forEach(l => l.wake()); });
-  return { newCode, clean, uid, join, leave, send: m => cur?.send?.(m), get online() { return !!cur && (cur.links.some(l => l.ready) || [...cur.peers.values()].some(p => p.open)); },
+  return { newCode, clean, uid, join, leave, whisper, send: m => cur?.send?.(m), get online() { return !!cur && (cur.links.some(l => l.ready) || [...cur.peers.values()].some(p => p.open)); },
     probe: () => cur?.host && cur.send({ t: 'ping', a: performance.now() }),
     near: id => !!cur?.peers.get(id)?.open,
     // Trajet aller d'un invité, au pire de ses dernières mesures ; 120 ms si on ne sait pas.

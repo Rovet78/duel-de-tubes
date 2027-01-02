@@ -39,10 +39,16 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Celui qui a buzzé voit tout son écran en vert avec « À toi ! ». Les autres le voient en rouge avec « Léa a la parole ».
 - Le maître du jeu joue et buzze aussi. Lui seul donne les points : Le titre, L'artiste, Les deux ou Raté.
 - Pour vérifier avant de noter, il touche la pochette pendant que quelqu'un a la parole : elle se retourne chez lui seul, et tous les autres lisent « Alex a retourné la pochette ». S'il a regardé et que la réponse est ratée, il ne peut plus buzzer sur cette chanson.
-- Dès qu'il donne des points, la réponse et la pochette s'affichent en même temps sur tous les écrans. Après « Raté », la main passe aux autres.
+- Titre seul ou artiste seul trouvé : les points tombent, la musique continue et **la réponse reste cachée partout**. Les écrans disent seulement « Reste l'artiste. Léa a trouvé le titre. » et tout le monde peut rebuzzer, même Léa. Le maître n'a plus que la moitié restante et Raté. S'il avait retourné la pochette, il ne buzze plus sur cette chanson.
+- La réponse et la pochette s'affichent en même temps partout quand le titre **et** l'artiste sont trouvés, ou quand le maître révèle. Après « Raté », la main passe aux autres.
 - Temps écoulé : rien ne se révèle tout seul. On peut encore buzzer, et le maître a un bouton « Révéler la réponse ».
 - Le buzz doit rester instantané : l'appui répond sur `pointerdown`, sans attendre le réseau.
 - Pas d'indice sur la pochette avant la réponse dans ce mode.
+
+## Mode télé (décidé, ne pas changer sans demande)
+- Dès qu'une télé est reliée, elle joue la musique et montre le jeu. Les téléphones ne gardent que **le buzzer** (ou le champ à remplir, ou la frise) : ni son, ni onde, ni pochette, ni scores (classe `manette`). Le maître garde ses boutons de points.
+- Rien à taper : la télé ouvre le site, « Jouer sur la télé », et affiche un QR code (`#tele-CODE`). Le premier qui le scanne devient le maître du jeu, les suivants rejoignent. Un salon déjà ouvert se relie avec « Relier » et le code de la télé. L'ancien chemin (`#tv` puis code du salon) marche aussi.
+- Mise en page : grande pochette et titre centrés, onde sur toute la largeur, scores en bande au pied. Rien de tassé à gauche.
 
 ## Règles réglables du blind test entre amis
 - Tout se règle dans le salon (`btSet` dans `blind-ui.js`), repliable quand c'est du détail. Seul, défi du jour et partie surprise gardent les règles d'origine, pour que les records restent comparables.
@@ -55,7 +61,7 @@ Réponds en français, avec des mots simples et sans jargon. Le propriétaire mo
 - Premium, classe et simple. Garder l'identité du site : polices Anybody et Onest, orange `#ff4a1f`.
 - Buzzer : gros bouton rond **vu de dessus**, animé, vert à l'appui. Pas de buzzer dessiné de face, pas de « BUZZ » géant.
 - Pendant la musique : la musique en plein écran, sans les scores. Les scores et les boutons de points n'apparaissent qu'après un buzz.
-- Jamais de fond blanc : partout ailleurs, un mur de vraies pochettes du thème qui se fond dans leur couleur assombrie (`fond` dans `app.js`, `--fond`). Pas de bandeau « Jouer seul / Inviter » en bas de l'accueil : les deux boutons du haut suffisent.
+- Jamais de fond blanc : partout ailleurs, résultats et podium compris, un mur de vraies pochettes du thème qui se fond dans leur couleur assombrie (`fond` dans `app.js`, `--fond`). Pas de bandeau « Jouer seul / Inviter » en bas de l'accueil : les deux boutons du haut suffisent.
 - Réglages : tuiles colorées pour le jeu et la façon de répondre, puis un seul panneau.
 - Un seul fond pour tout l'écran de jeu, tiré de la pochette. Pas de bande colorée posée sur du blanc.
 - Une petite animation montre que la musique joue : petit disque et onde. Pas de gros vinyle au milieu.
